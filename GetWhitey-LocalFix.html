@@ -33,15 +33,54 @@ canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; 
 #ov p, #pause p { margin: 0; font-family: "Inter", system-ui, sans-serif; font-size: 15px; line-height: 1.5; max-width: 34em; color: var(--cr); }
 button { font: inherit; background: var(--or); color: var(--cr); border: 3px solid var(--mu); border-radius: 10px; padding: 12px 22px; font-size: 18px; cursor: pointer; min-height: 52px; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 button:active { background: var(--mu); color: var(--br); }
-#ctl { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 12px; gap: 12px; flex-wrap: wrap; }
-.pad { display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 64px); gap: 8px; }
-.pad button { padding: 0; font-size: 26px; }
-.pad .u { grid-area: 1/2; } .pad .l { grid-area: 2/1; } .pad .r { grid-area: 2/3; } .pad .d { grid-area: 3/2; }
-.act { display: flex; flex-direction: column; gap: 10px; }
+#ctl { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; gap: 12px; flex-wrap: nowrap; }
+.pad {
+  position: relative; width: 168px; height: 168px; flex: 0 0 auto;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, #4a2410 0 28%, transparent 29%),
+    radial-gradient(circle at 38% 32%, #5a2e14, #2a1608 68%, #1a0e06 100%);
+  border: 4px solid var(--mu);
+  box-shadow: inset 0 0 0 7px var(--or), inset 0 10px 18px rgba(0,0,0,0.45), 0 6px 0 var(--br);
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  cursor: pointer; overflow: hidden;
+}
+.pad.held { box-shadow: inset 0 0 0 7px var(--mu), inset 0 10px 18px rgba(0,0,0,0.45), 0 4px 0 var(--br); }
+.pad .arr {
+  position: absolute; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;
+  color: var(--mu); font-size: 22px; line-height: 1; pointer-events: none;
+  text-shadow: 1px 1px 0 var(--br); transition: color 0.08s, transform 0.08s;
+}
+.pad .arr.u { top: 8px; left: 50%; margin-left: -14px; }
+.pad .arr.d { bottom: 8px; left: 50%; margin-left: -14px; }
+.pad .arr.l { left: 8px; top: 50%; margin-top: -14px; }
+.pad .arr.r { right: 8px; top: 50%; margin-top: -14px; }
+.pad.press-u .arr.u, .pad.press-d .arr.d, .pad.press-l .arr.l, .pad.press-r .arr.r {
+  color: var(--cr); transform: scale(1.18);
+}
+.puck {
+  position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px;
+  border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 35% 30%, #f2b134, var(--or) 55%, #b84310 100%);
+  border: 3px solid var(--cr);
+  box-shadow: 0 4px 0 var(--br), inset 0 2px 4px rgba(255,255,255,0.25);
+  transform: translate(0, 0);
+}
+.pad.held .puck { box-shadow: 0 2px 0 var(--br), inset 0 2px 6px rgba(0,0,0,0.25); }
+.act { display: flex; flex-direction: column; gap: 10px; flex: 0 0 auto; }
 #fire { font-size: 22px; padding: 18px 28px; background: var(--av); min-width: 120px; }
 .controls-hint { font-family: "Inter", system-ui, sans-serif; font-size: 13px; color: var(--mu); text-align: center; margin-top: 8px; opacity: 0.9; }
-.debug { position: fixed; bottom: 4px; left: 4px; font-size: 11px; font-family: monospace; background: rgba(0,0,0,0.7); padding: 4px; z-index: 100; max-width: 90%; }
-@media (max-width: 640px) { .pad { grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 56px); } #minimap { width: 90px; height: 90px; } }
+.debug { display: none; position: fixed; bottom: 4px; left: 4px; font-size: 11px; font-family: monospace; background: rgba(0,0,0,0.7); padding: 4px; z-index: 100; max-width: 90%; }
+.debug.show { display: block; }
+@media (max-width: 640px) {
+  .pad { width: 148px; height: 148px; }
+  .puck { width: 48px; height: 48px; margin: -24px 0 0 -24px; }
+  .pad .arr { font-size: 20px; width: 24px; height: 24px; }
+  .pad .arr.u { margin-left: -12px; } .pad .arr.d { margin-left: -12px; }
+  .pad .arr.l, .pad .arr.r { margin-top: -12px; }
+  #minimap { width: 90px; height: 90px; }
+  #fire { min-width: 108px; padding: 16px 18px; }
+}
 </style>
 </head>
 <body>
@@ -64,7 +103,7 @@ button:active { background: var(--mu); color: var(--br); }
     <div id="ov">
       <h1 style="font-size:clamp(24px,6vw,42px)">Get Whitey</h1>
       <p>Dig it, brother. The Klan goons in the sheets took over the block. You're packing a 1974 Colt Python (.357 Magnum, 4-inch barrel) and six slugs of pure justice. Clear all ten jive turkeys, then split.</p>
-      <p style="font-size:13px;opacity:0.85">Desktop: click the view to lock mouse • WASD move • Space fire • R reload • Esc pause<br>Mobile: use the buttons below</p>
+      <p style="font-size:13px;opacity:0.85">Desktop: click the view to lock mouse • WASD move • Space fire • R reload • Esc pause<br>Mobile: drag the circular pad to steer and move • Fire shoots</p>
       <button type="button" id="go">Start the Funk</button>
     </div>
     <div id="pause">
@@ -74,24 +113,25 @@ button:active { background: var(--mu); color: var(--br); }
     </div>
   </div>
   <div id="ctl">
-    <div class="pad">
-      <button type="button" class="u" data-k="f">↑</button>
-      <button type="button" class="l" data-k="l">←</button>
-      <button type="button" class="r" data-k="r">→</button>
-      <button type="button" class="d" data-k="b">↓</button>
+    <div class="pad" id="pad" role="application" aria-label="Circular movement pad. Drag or press a direction to move and steer.">
+      <span class="arr u" aria-hidden="true">↑</span>
+      <span class="arr l" aria-hidden="true">←</span>
+      <span class="arr r" aria-hidden="true">→</span>
+      <span class="arr d" aria-hidden="true">↓</span>
+      <div class="puck" id="puck"></div>
     </div>
     <div class="act">
       <button type="button" id="rl">Reload</button>
       <button type="button" id="fire">Fire!</button>
     </div>
   </div>
-  <div class="controls-hint">If buttons still don't work after download, open the browser console (F12) and tell me any red errors.</div>
+  <div class="controls-hint">Drag the circle to follow a direction • Hold Fire to shoot • WASD still works</div>
 </div>
 <div id="debug" class="debug">Loading...</div>
 <script>
 window.onerror = function(msg, url, line) {
   const d = document.getElementById('debug');
-  if (d) d.textContent = 'ERROR: ' + msg + ' @' + line;
+  if (d) { d.textContent = 'ERROR: ' + msg + ' @' + line; d.classList.add('show'); }
   return false;
 };
 const debug = (t) => { const d = document.getElementById('debug'); if (d) d.textContent = t; };
@@ -106,6 +146,7 @@ const SP = [[13.5,1.5],[7.5,1.5],[5.5,3.5],[11.5,3.5],[13.5,5.5],[9.5,7.5],[3.5,
 const HIT = ["Dig it, sucka!","Right on, brother!","Jive turkey down!","Can ya dig it?!","Sock it to 'em!","That sheet's gettin' laundered, baby!","Solid! Keep on truckin'!","Outta sight!","Foxy! That's one less honky hood!"];
 const HURT = ["Ow! Watch the 'fro, man!","Don't be messin' with my threads, turkey!","Aw, that's cold, brother!","Jive sucka got me!"];
 let P, E, ammo, hp, kills, state = 'menu', zb = [], shake = 0, flash = 0, recoil = 0, rel = 0, msgT = 0, last = 0, K = {}, paused = false, mouseLocked = false, aimingAt = false;
+let analog = { fwd: 0, turn: 0, active: false, pid: null };
 
 function say(t, d = 2200) { $('msg').textContent = t; msgT = d; }
 function reset() {
@@ -181,6 +222,78 @@ function start() {
   debug('Started');
 }
 
+function resetPadVisual() {
+  const pad = $('pad'), puck = $('puck');
+  analog.fwd = 0; analog.turn = 0; analog.active = false; analog.pid = null;
+  if (puck) puck.style.transform = 'translate(0px, 0px)';
+  if (pad) pad.classList.remove('held', 'press-u', 'press-d', 'press-l', 'press-r');
+}
+
+function applyPad(clientX, clientY) {
+  const pad = $('pad'), puck = $('puck');
+  if (!pad || !puck) return;
+  const rect = pad.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const maxR = rect.width * 0.32;
+  let dx = clientX - cx;
+  let dy = clientY - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxR && dist > 0) {
+    dx *= maxR / dist;
+    dy *= maxR / dist;
+  }
+  puck.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
+  const nx = maxR ? dx / maxR : 0;
+  const ny = maxR ? dy / maxR : 0;
+  const mag = Math.hypot(nx, ny);
+  const dead = 0.14;
+  if (mag < dead) {
+    analog.fwd = 0;
+    analog.turn = 0;
+  } else {
+    const scale = Math.min(1, (mag - dead) / (1 - dead));
+    analog.fwd = (-ny / mag) * scale;
+    analog.turn = (nx / mag) * scale;
+  }
+  analog.active = true;
+  pad.classList.add('held');
+  pad.classList.toggle('press-u', analog.fwd > 0.22);
+  pad.classList.toggle('press-d', analog.fwd < -0.22);
+  pad.classList.toggle('press-l', analog.turn < -0.22);
+  pad.classList.toggle('press-r', analog.turn > 0.22);
+  debug('Pad fwd=' + analog.fwd.toFixed(2) + ' turn=' + analog.turn.toFixed(2));
+}
+
+function setupPad() {
+  const pad = $('pad');
+  if (!pad) return;
+  const onDown = (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    analog.pid = e.pointerId;
+    try { pad.setPointerCapture(e.pointerId); } catch (err) {}
+    applyPad(e.clientX, e.clientY);
+  };
+  const onMove = (e) => {
+    if (analog.pid !== e.pointerId) return;
+    e.preventDefault();
+    applyPad(e.clientX, e.clientY);
+  };
+  const onUp = (e) => {
+    if (analog.pid !== null && e.pointerId !== analog.pid) return;
+    e.preventDefault();
+    try { if (pad.hasPointerCapture && pad.hasPointerCapture(e.pointerId)) pad.releasePointerCapture(e.pointerId); } catch (err) {}
+    resetPadVisual();
+  };
+  pad.addEventListener('pointerdown', onDown);
+  pad.addEventListener('pointermove', onMove);
+  pad.addEventListener('pointerup', onUp);
+  pad.addEventListener('pointercancel', onUp);
+  pad.addEventListener('lostpointercapture', onUp);
+  pad.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
 // Simple, reliable control binding
 function setupButtons() {
   debug('Binding buttons...');
@@ -200,22 +313,7 @@ function setupButtons() {
     else document.exitFullscreen();
   };
 
-  // Movement buttons - hold to move
-  document.querySelectorAll('[data-k]').forEach(btn => {
-    const k = btn.dataset.k;
-    const down = (e) => { e.preventDefault(); K[k] = 1; debug('Move ' + k); };
-    const up = (e) => { e.preventDefault(); K[k] = 0; };
-    btn.addEventListener('mousedown', down);
-    btn.addEventListener('touchstart', down, { passive: false });
-    btn.addEventListener('pointerdown', down);
-    btn.addEventListener('mouseup', up);
-    btn.addEventListener('mouseleave', up);
-    btn.addEventListener('touchend', up);
-    btn.addEventListener('touchcancel', up);
-    btn.addEventListener('pointerup', up);
-    btn.addEventListener('pointerleave', up);
-    btn.addEventListener('pointercancel', up);
-  });
+  setupPad();
 
   // Canvas
   cv.addEventListener('click', () => {
@@ -236,12 +334,14 @@ setupButtons();
 function step(dt) {
   if (paused) return;
   const s = dt / 1000, m = 2.8 * s, t = 2.4 * s;
-  if (K.l) P.a -= t;
-  if (K.r) P.a += t;
+  let turn = (K.r ? 1 : 0) - (K.l ? 1 : 0) + analog.turn;
+  turn = Math.max(-1, Math.min(1, turn));
+  P.a += turn * t;
   let mx = 0, my = 0;
   const c = Math.cos(P.a), n = Math.sin(P.a);
-  if (K.f) { mx += c; my += n; }
-  if (K.b) { mx -= c; my -= n; }
+  let fwd = (K.f ? 1 : 0) - (K.b ? 1 : 0) + analog.fwd;
+  fwd = Math.max(-1, Math.min(1, fwd));
+  mx += fwd * c; my += fwd * n;
   if (K.sl) { mx += n; my -= c; }
   if (K.sr) { mx -= n; my += c; }
   const nx = P.x + mx * m, ny = P.y + my * m, R = .22;
@@ -352,7 +452,7 @@ function draw(t) {
   g.moveTo(W / 2, H / 2 + 3); g.lineTo(W / 2, H / 2 + 8);
   g.stroke();
   const dip = rel > 0 ? Math.sin(Math.min(1, (1100 - rel) / 1100) * Math.PI) * 70 : 0;
-  const bob = state === 'play' && !paused && (K.f || K.b) ? Math.sin(t / 110) * 3 : 0;
+  const bob = state === 'play' && !paused && (K.f || K.b || Math.abs(analog.fwd) > 0.05) ? Math.sin(t / 110) * 3 : 0;
   g.save();
   g.translate(W / 2, H + dip + bob + recoil * 12);
   g.rotate(-recoil * .09);
