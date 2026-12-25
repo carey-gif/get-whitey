@@ -18,8 +18,8 @@ html, body {
 }
 #app { max-width: 900px; margin: 0 auto; padding: 10px; height: 100%; display: flex; flex-direction: column; }
 h1 { margin: 0 0 6px; font-size: clamp(28px, 7vw, 52px); line-height: 1; color: var(--mu); text-shadow: 3px 3px 0 var(--or), 6px 6px 0 var(--br); text-align: center; }
-.hud-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; font-size: 14px; color: var(--mu); }
-.bar-wrap { flex: 1; max-width: 180px; }
+.hud-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 14px; color: var(--mu); flex-wrap: wrap; }
+.bar-wrap { flex: 1; max-width: 160px; min-width: 88px; }
 .bar-label { font-size: 12px; margin-bottom: 2px; }
 .bar { height: 14px; background: #2a1608; border: 2px solid var(--or); border-radius: 4px; overflow: hidden; }
 .bar-fill { height: 100%; background: linear-gradient(90deg, #c43a1a, #e8641b); transition: width 0.2s; }
@@ -80,6 +80,8 @@ button:active { background: var(--mu); color: var(--br); }
   .pad .arr.l, .pad .arr.r { margin-top: -12px; }
   #minimap { width: 90px; height: 90px; }
   #fire { min-width: 108px; padding: 16px 18px; }
+  .hud-top { gap: 6px; font-size: 12px; }
+  .bar-wrap { max-width: 108px; min-width: 72px; }
 }
 </style>
 </head>
@@ -91,9 +93,9 @@ button:active { background: var(--mu); color: var(--br); }
   </div>
   <h1>Get Whitey</h1>
   <div class="hud-top">
-    <div class="bar-wrap"><div class="bar-label">HP</div><div class="bar"><div class="bar-fill" id="hp-bar" style="width:100%"></div></div></div>
-    <div><span id="hp-text">100</span></div>
-    <div class="bar-wrap"><div class="bar-label">Slugs</div><div class="bar"><div class="bar-fill ammo" id="ammo-bar" style="width:100%"></div></div></div>
+    <div class="bar-wrap"><div class="bar-label">HP <span id="hp-text">100</span></div><div class="bar"><div class="bar-fill" id="hp-bar" style="width:100%"></div></div></div>
+    <div class="bar-wrap"><div class="bar-label">Slugs <b id="ammo-text">12</b></div><div class="bar"><div class="bar-fill ammo" id="ammo-bar" style="width:100%"></div></div></div>
+    <div>Score <b id="sc">0</b></div>
     <div>Downed <b id="kl">0</b>/10</div>
   </div>
   <div id="wrap">
@@ -102,7 +104,7 @@ button:active { background: var(--mu); color: var(--br); }
     <div id="msg"></div>
     <div id="ov">
       <h1 style="font-size:clamp(24px,6vw,42px)">Get Whitey</h1>
-      <p>Dig it, brother. The Klan goons in the sheets took over the block. You're packing a 1974 Colt Python (.357 Magnum, 4-inch barrel) and six slugs of pure justice. Clear all ten jive turkeys, then split.</p>
+      <p>Dig it, brother. The Klan goons in the sheets took over the block. You're packing a 1974 Colt Python (.357 Magnum, 4-inch barrel) and twelve slugs of pure justice. Clear all ten jive turkeys, then split. Grab gold ammo crates for twelve more rounds, and longer shots pay more.</p>
       <p style="font-size:13px;opacity:0.85">Desktop: click the view to lock mouse • WASD move • Space fire • R reload • Esc pause<br>Mobile: drag the circular pad to steer and move • Fire shoots</p>
       <button type="button" id="go">Start the Funk</button>
     </div>
@@ -145,14 +147,32 @@ const $ = id => document.getElementById(id);
 const SP = [[13.5,1.5],[7.5,1.5],[5.5,3.5],[11.5,3.5],[13.5,5.5],[9.5,7.5],[3.5,9.5],[13.5,9.5],[5.5,11.5],[14.5,13.5]];
 const HIT = ["Dig it, sucka!","Right on, brother!","Jive turkey down!","Can ya dig it?!","Sock it to 'em!","That sheet's gettin' laundered, baby!","Solid! Keep on truckin'!","Outta sight!","Foxy! That's one less honky hood!"];
 const HURT = ["Ow! Watch the 'fro, man!","Don't be messin' with my threads, turkey!","Aw, that's cold, brother!","Jive sucka got me!"];
-let P, E, ammo, hp, kills, state = 'menu', zb = [], shake = 0, flash = 0, recoil = 0, rel = 0, msgT = 0, last = 0, K = {}, paused = false, mouseLocked = false, aimingAt = false;
+const AMMO_MAX = 12;
+let P, E, ammo, hp, kills, score, prize, state = 'menu', zb = [], shake = 0, flash = 0, recoil = 0, rel = 0, msgT = 0, last = 0, K = {}, paused = false, mouseLocked = false, aimingAt = false;
 let analog = { fwd: 0, turn: 0, active: false, pid: null };
 
 function say(t, d = 2200) { $('msg').textContent = t; msgT = d; }
+function openTiles() {
+  const tiles = [];
+  for (let y = 1; y < 15; y++) for (let x = 1; x < 15; x++) if (MAP[y][x] === 0) tiles.push([x + 0.5, y + 0.5]);
+  return tiles;
+}
+function spawnPrize() {
+  const tiles = openTiles().filter(([x, y]) => {
+    if (Math.hypot(x - P.x, y - P.y) < 2.4) return false;
+    if (prize && Math.hypot(x - prize.x, y - prize.y) < 1.2) return false;
+    return !E.some(e => e.alive && Math.hypot(e.x - x, e.y - y) < 0.9);
+  });
+  const pool = tiles.length ? tiles : openTiles();
+  const pick = pool[Math.random() * pool.length | 0];
+  prize = { x: pick[0], y: pick[1], bob: Math.random() * 6, alive: 1 };
+}
 function reset() {
   P = { x: 1.5, y: 13.5, a: -Math.PI / 2 };
-  E = SP.map(s => ({ x: s[0], y: s[1], alive: 1, cd: 1 + Math.random() * 2, ph: Math.random() * 6 }));
-  ammo = 6; hp = 100; kills = 0; rel = 0; state = 'play'; paused = false;
+  E = SP.map(s => ({ x: s[0], y: s[1], alive: 1, cd: 1 + Math.random() * 2, ph: Math.random() * 6, flash: 0 }));
+  ammo = AMMO_MAX; hp = 100; kills = 0; score = 0; rel = 0; state = 'play'; paused = false;
+  prize = null;
+  spawnPrize();
   say("Ain't no party like a shoot-'em-up party!", 2800);
   hud();
   debug('Game started');
@@ -160,8 +180,10 @@ function reset() {
 function hud() {
   $('hp-text').textContent = Math.max(0, Math.round(hp));
   $('hp-bar').style.width = Math.max(0, hp) + '%';
-  $('ammo-bar').style.width = (ammo / 6 * 100) + '%';
+  $('ammo-text').textContent = Math.max(0, ammo);
+  $('ammo-bar').style.width = Math.min(100, ammo / AMMO_MAX * 100) + '%';
   $('kl').textContent = kills;
+  $('sc').textContent = score;
 }
 function wall(x, y) { return MAP[y | 0]?.[x | 0] !== 0; }
 function los(a, b) {
@@ -182,9 +204,13 @@ function snd(f, d, v) {
     gn.gain.value = v; s.buffer = b; s.connect(gn).connect(ac.destination); s.start();
   } catch (e) {}
 }
+function takedownScore(d) {
+  const base = Math.round(50 + d * 40);
+  return d >= 5.5 ? base + 60 : base;
+}
 function fire() {
   if (state !== 'play' || paused || rel > 0) return;
-  if (ammo <= 0) { say("Click! Outta bullets, jive turkey! Reload!"); snd(8, .04, .2); return; }
+  if (ammo <= 0) { say("Click! Outta slugs, jive turkey! Grab a crate or reload!"); snd(8, .04, .2); return; }
   ammo--; recoil = 1; flash = 1; shake = 5; snd(3, .28, .65); hud();
   let best = null, bd = 99;
   for (const e of E) {
@@ -194,22 +220,30 @@ function fire() {
     if (Math.abs(Math.sin(da)) * d < .42 && Math.cos(da) > 0 && d < bd && los(P, e)) { best = e; bd = d; }
   }
   if (best) {
-    best.alive = 0; kills++; hud(); say(HIT[Math.random() * HIT.length | 0]);
+    best.alive = 0; best.flash = 1; kills++;
+    const pts = takedownScore(bd);
+    score += pts;
+    hud();
+    const tag = bd >= 5.5 ? ' LONG RANGE' : '';
+    say('+' + pts + tag + '  ' + HIT[Math.random() * HIT.length | 0], 2400);
     if (kills === E.length) {
       state = 'win';
       setTimeout(() => over("Mission accomplished, brother! Right on! The man ain't gettin' down no more. Can ya dig it?", "Run It Back"), 1000);
     }
   }
-  if (ammo === 0 && state === 'play') say("Empty! Hit reload, baby!");
+  if (ammo === 0 && state === 'play') {
+    say("Empty! Grab a gold crate or hit reload, baby!");
+    if (!prize || !prize.alive) spawnPrize();
+  } else if (ammo <= 3 && (!prize || !prize.alive) && state === 'play') spawnPrize();
   debug('Fired, ammo=' + ammo);
 }
 function reload() {
-  if (state !== 'play' || paused || rel > 0 || ammo === 6) return;
-  rel = 1100; say("Loadin' up, baby! Six more slugs of soul!");
+  if (state !== 'play' || paused || rel > 0 || ammo >= AMMO_MAX) return;
+  rel = 1100; say("Loadin' up, baby! Twelve more slugs of soul!");
   debug('Reloading...');
 }
 function over(t, b) {
-  $('ov').innerHTML = '<h1 style="font-size:clamp(22px,6vw,38px)">' + (state === 'win' ? 'Right On!' : 'You Got Burned') + '</h1><p>' + t + '</p><button type="button" id="go">' + b + '</button>';
+  $('ov').innerHTML = '<h1 style="font-size:clamp(22px,6vw,38px)">' + (state === 'win' ? 'Right On!' : 'You Got Burned') + '</h1><p>' + t + '</p><p>Score <b>' + score + '</b> • Downed <b>' + kills + '</b>/10</p><button type="button" id="go">' + b + '</button>';
   $('ov').style.display = 'flex';
   const go = $('go');
   if (go) go.onclick = start;
@@ -298,14 +332,9 @@ function setupPad() {
 function setupButtons() {
   debug('Binding buttons...');
   const go = $('go');
-  if (go) {
-    go.onclick = start;
-    go.addEventListener('click', start);
-  }
+  if (go) go.onclick = start;
   $('fire').onclick = fire;
-  $('fire').addEventListener('click', fire);
   $('rl').onclick = reload;
-  $('rl').addEventListener('click', reload);
   $('resume').onclick = () => { paused = false; $('pause').style.display = 'none'; debug('Resumed'); };
   $('btn-pause').onclick = () => { if (state === 'play') { paused = true; $('pause').style.display = 'flex'; debug('Paused'); } };
   $('btn-fs').onclick = () => {
@@ -331,6 +360,17 @@ function setupButtons() {
 }
 setupButtons();
 
+function collectPrize() {
+  if (!prize || !prize.alive) return;
+  if (Math.hypot(P.x - prize.x, P.y - prize.y) > 0.58) return;
+  ammo += AMMO_MAX;
+  prize.alive = 0;
+  hud();
+  snd(7, .08, .35);
+  say("+12 SLUGS! Gold crate collected, baby!", 2400);
+  spawnPrize();
+}
+
 function step(dt) {
   if (paused) return;
   const s = dt / 1000, m = 2.8 * s, t = 2.4 * s;
@@ -347,12 +387,15 @@ function step(dt) {
   const nx = P.x + mx * m, ny = P.y + my * m, R = .22;
   if (!wall(nx + Math.sign(mx) * R, P.y)) P.x = nx;
   if (!wall(P.x, ny + Math.sign(my) * R)) P.y = ny;
+  collectPrize();
+  if (prize) prize.bob += s * 5;
   if (rel > 0) {
     rel -= dt;
-    if (rel <= 0) { rel = 0; ammo = 6; hud(); snd(6, .05, .3); }
+    if (rel <= 0) { rel = 0; ammo = Math.max(ammo, AMMO_MAX); hud(); snd(6, .05, .3); }
   }
   aimingAt = false;
   for (const e of E) {
+    if (e.flash > 0) e.flash = Math.max(0, e.flash - dt / 220);
     if (!e.alive) continue;
     const dx = P.x - e.x, dy = P.y - e.y, d = Math.hypot(dx, dy);
     e.ph += s * 6;
@@ -379,6 +422,102 @@ function step(dt) {
   }
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').textContent = ''; }
   recoil *= .84; flash *= .78; shake *= .78;
+}
+
+function drawHood(e) {
+  const bob = Math.sin(e.ph) * 3.4;
+  const sway = Math.sin(e.ph * 0.55) * 1.6;
+  const step = Math.sin(e.ph);
+  g.fillStyle = 'rgba(0,0,0,0.38)';
+  g.beginPath(); g.ellipse(sway * 0.3, 5, 30, 7, 0, 0, 7); g.fill();
+  g.save();
+  g.translate(sway, bob);
+  g.fillStyle = '#efe8d4';
+  g.beginPath();
+  g.moveTo(-15, -64);
+  g.lineTo(15, -64);
+  g.lineTo(30 + step * 2, 2);
+  g.lineTo(18, 4);
+  g.lineTo(8, -8);
+  g.lineTo(-8, -8);
+  g.lineTo(-18, 4);
+  g.lineTo(-30 - step * 2, 2);
+  g.closePath(); g.fill();
+  g.fillStyle = '#cfc6ae';
+  g.beginPath(); g.moveTo(4, -64); g.lineTo(15, -64); g.lineTo(30 + step * 2, 2); g.lineTo(10, 2); g.closePath(); g.fill();
+  g.fillStyle = '#f7f2e4';
+  g.beginPath(); g.moveTo(-8, -62); g.lineTo(-2, -18); g.lineTo(-10, 1); g.lineTo(-16, -8); g.closePath(); g.fill();
+  g.fillStyle = '#e4dcc6';
+  g.fillRect(-28, -50, 14, 9);
+  g.fillRect(14, -50, 14, 9);
+  g.fillStyle = '#d2c8ae';
+  g.fillRect(24, -48, 16, 6);
+  g.fillStyle = '#f4efe0';
+  g.beginPath();
+  g.moveTo(0, -112);
+  g.lineTo(-16, -78);
+  g.lineTo(-15, -60);
+  g.lineTo(15, -60);
+  g.lineTo(16, -78);
+  g.closePath(); g.fill();
+  g.fillStyle = '#d8d0b8';
+  g.beginPath(); g.moveTo(0, -112); g.lineTo(16, -78); g.lineTo(15, -60); g.lineTo(4, -60); g.closePath(); g.fill();
+  g.fillStyle = '#1a120c';
+  g.beginPath(); g.ellipse(-6, -80, 4.2, 5.2, 0, 0, 7); g.fill();
+  g.beginPath(); g.ellipse(6, -80, 4.2, 5.2, 0, 0, 7); g.fill();
+  g.fillStyle = '#3a2a18';
+  g.fillRect(-11, -70, 22, 3);
+  g.fillStyle = '#f7f2e4';
+  g.beginPath(); g.moveTo(-15, -62); g.lineTo(0, -54); g.lineTo(15, -62); g.lineTo(12, -56); g.lineTo(-12, -56); g.closePath(); g.fill();
+  if (e.flash > 0.05) {
+    g.fillStyle = 'rgba(255,240,180,' + (e.flash * 0.7) + ')';
+    g.fillRect(-34, -114, 68, 120);
+  }
+  g.restore();
+}
+
+function drawDowned(e) {
+  g.fillStyle = 'rgba(0,0,0,0.3)';
+  g.beginPath(); g.ellipse(0, 2, 34, 8, 0, 0, 7); g.fill();
+  g.fillStyle = '#e8e0cc';
+  g.beginPath(); g.ellipse(-2, -5, 34, 10, -0.15, 0, 7); g.fill();
+  g.fillStyle = '#cfc6ae';
+  g.beginPath(); g.ellipse(16, -8, 14, 6, 0.2, 0, 7); g.fill();
+  g.fillStyle = '#f4efe0';
+  g.beginPath(); g.moveTo(-22, -8); g.lineTo(-8, -16); g.lineTo(6, -7); g.closePath(); g.fill();
+  g.fillStyle = '#2a2018';
+  g.fillRect(-10, -10, 5, 3); g.fillRect(0, -9, 5, 3);
+  if (e.flash > 0.05) {
+    g.fillStyle = 'rgba(255,230,140,' + (e.flash * 0.75) + ')';
+    g.beginPath(); g.ellipse(0, -6, 36, 14, 0, 0, 7); g.fill();
+  }
+}
+
+function drawPrize(p) {
+  const bob = Math.sin(p.bob) * 5;
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  g.beginPath(); g.ellipse(0, 6, 22, 6, 0, 0, 7); g.fill();
+  g.save(); g.translate(0, bob);
+  g.fillStyle = '#8a4a12';
+  g.fillRect(-18, -28, 36, 26);
+  g.fillStyle = '#f2b134';
+  g.fillRect(-16, -26, 32, 22);
+  g.fillStyle = '#e8641b';
+  g.fillRect(-16, -18, 32, 5);
+  g.fillStyle = '#fff4c4';
+  g.fillRect(-4, -24, 8, 18);
+  g.fillStyle = '#3a1c0a';
+  g.font = 'bold 11px sans-serif';
+  g.textAlign = 'center';
+  g.fillText('+12', 0, -8);
+  g.fillStyle = 'rgba(255,230,120,0.55)';
+  g.beginPath(); g.arc(0, -34, 7 + Math.sin(p.bob * 2) * 1.5, 0, 7); g.fill();
+  g.restore();
+}
+
+function projectSprite(x, y, dx, dy, px, py) {
+  const sx = x - P.x, sy = y - P.y, iv = 1 / (px * dy - dx * py);
+  return { tx: iv * (dy * sx - dx * sy), ty: iv * (-py * sx + px * sy) };
 }
 
 function draw(t) {
@@ -414,34 +553,28 @@ function draw(t) {
       g.fillRect(x, (H - h) / 2 + (h * 0.25 + off) % h, 1, 2);
     }
   }
-  const sp = E.map(e => {
-    const sx = e.x - P.x, sy = e.y - P.y, iv = 1 / (px * dy - dx * py);
-    return { e, tx: iv * (dy * sx - dx * sy), ty: iv * (-py * sx + px * sy) };
-  }).filter(o => o.ty > .25).sort((a, b) => b.ty - a.ty);
-  for (const { e, tx, ty } of sp) {
-    const X = W / 2 * (1 + tx / ty), s = H / ty;
-    const vis = [-.15, 0, .15].some(o => {
-      const c = Math.min(W - 1, Math.max(0, (X + o * s) | 0));
-      return zb[c] > ty;
+  const sprites = E.map(e => {
+    const p = projectSprite(e.x, e.y, dx, dy, px, py);
+    return { kind: 'enemy', e, tx: p.tx, ty: p.ty };
+  });
+  if (prize && prize.alive) {
+    const p = projectSprite(prize.x, prize.y, dx, dy, px, py);
+    sprites.push({ kind: 'prize', prize, tx: p.tx, ty: p.ty });
+  }
+  sprites.filter(o => o.ty > .25).sort((a, b) => b.ty - a.ty).forEach(o => {
+    const X = W / 2 * (1 + o.tx / o.ty), s = H / o.ty;
+    const vis = [-.15, 0, .15].some(off => {
+      const c = Math.min(W - 1, Math.max(0, (X + off * s) | 0));
+      return zb[c] > o.ty;
     });
-    if (!vis) continue;
+    if (!vis) return;
     const fl = H / 2 + s / 2, sc = s / 110;
     g.save(); g.translate(X, fl); g.scale(sc, sc);
-    if (!e.alive) {
-      g.fillStyle = '#e8e0cc'; g.beginPath(); g.ellipse(0, -4, 36, 9, 0, 0, 7); g.fill();
-      g.fillStyle = '#bdb59f'; g.beginPath(); g.ellipse(16, -7, 13, 5, 0, 0, 7); g.fill();
-    } else {
-      const w = Math.sin(e.ph) * 3;
-      g.fillStyle = '#f5f1e4';
-      g.beginPath(); g.moveTo(-16, -62); g.lineTo(16, -62); g.lineTo(32 + w, 2); g.lineTo(-32 + w, 2); g.closePath(); g.fill();
-      g.fillStyle = '#d8d0b8'; g.beginPath(); g.moveTo(16, -62); g.lineTo(32 + w, 2); g.lineTo(6, 2); g.closePath(); g.fill();
-      g.fillStyle = '#f5f1e4'; g.beginPath(); g.moveTo(0, -108); g.lineTo(-14, -60); g.lineTo(14, -60); g.closePath(); g.fill();
-      g.fillStyle = '#111'; g.fillRect(-9, -80, 6, 5); g.fillRect(3, -80, 6, 5);
-      g.fillStyle = '#f5f1e4'; g.fillRect(-34, -54, 16, 8); g.fillRect(18, -54, 16, 8);
-      g.fillStyle = '#d8d0b8'; g.fillRect(26, -52, 20, 6);
-    }
+    if (o.kind === 'prize') drawPrize(o.prize);
+    else if (!o.e.alive) drawDowned(o.e);
+    else drawHood(o.e);
     g.restore();
-  }
+  });
   g.restore();
   g.strokeStyle = aimingAt ? '#ff4444' : '#f2b134';
   g.lineWidth = 2;
@@ -487,9 +620,19 @@ function draw(t) {
     mg.fillStyle = '#e8641b';
     mg.fillRect(ox + x * scale, oy + y * scale, scale - 0.5, scale - 0.5);
   }
+  if (prize && prize.alive) {
+    const pxm = ox + prize.x * scale, pym = oy + prize.y * scale;
+    mg.fillStyle = '#fff4a8';
+    mg.fillRect(pxm - 3.4, pym - 3.4, 6.8, 6.8);
+    mg.fillStyle = '#f2b134';
+    mg.fillRect(pxm - 2.2, pym - 2.2, 4.4, 4.4);
+  }
   for (const e of E) if (e.alive) {
-    mg.fillStyle = '#ff4444';
-    mg.beginPath(); mg.arc(ox + e.x * scale, oy + e.y * scale, 2.5, 0, 7); mg.fill();
+    const ex = ox + e.x * scale, ey = oy + e.y * scale;
+    mg.fillStyle = '#fff4a8';
+    mg.beginPath(); mg.arc(ex, ey, 4.1, 0, 7); mg.fill();
+    mg.fillStyle = '#ff2d2d';
+    mg.beginPath(); mg.arc(ex, ey, 2.7, 0, 7); mg.fill();
   }
   mg.fillStyle = '#f2b134';
   mg.beginPath(); mg.arc(60, 60, 3, 0, 7); mg.fill();
@@ -500,7 +643,10 @@ function draw(t) {
 function loop(t) {
   const dt = Math.min(50, t - last || 16); last = t;
   if (state === 'play') step(dt);
-  else { recoil *= .9; flash *= .8; shake *= .8; }
+  else {
+    recoil *= .9; flash *= .8; shake *= .8;
+    if (E) for (const e of E) if (e.flash > 0) e.flash = Math.max(0, e.flash - dt / 220);
+  }
   draw(t);
   requestAnimationFrame(loop);
 }
