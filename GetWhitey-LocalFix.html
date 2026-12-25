@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>Get Whitey — Fixed Local</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%23e8641b'/><rect x='3' y='6' width='10' height='4' fill='%23f2b134'/></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -69,6 +70,18 @@ button:active { background: var(--mu); color: var(--br); }
 .pad.held .puck { box-shadow: 0 2px 0 var(--br), inset 0 2px 6px rgba(0,0,0,0.25); }
 .act { display: flex; flex-direction: column; gap: 10px; flex: 0 0 auto; }
 #fire { font-size: 22px; padding: 18px 28px; background: var(--av); min-width: 120px; }
+#rl {
+  font-size: 16px; padding: 12px 18px; background: #8a4a12; min-width: 120px; min-height: 48px;
+  letter-spacing: 0.02em;
+}
+#rl.need-reload {
+  background: var(--mu); color: var(--br); border-color: var(--cr);
+  animation: reloadPulse 0.7s ease-in-out infinite;
+}
+@keyframes reloadPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(242,177,52,0.7); }
+  50% { box-shadow: 0 0 0 8px rgba(242,177,52,0); }
+}
 .controls-hint { font-family: "Inter", system-ui, sans-serif; font-size: 13px; color: var(--mu); text-align: center; margin-top: 8px; opacity: 0.9; }
 .debug { display: none; position: fixed; bottom: 4px; left: 4px; font-size: 11px; font-family: monospace; background: rgba(0,0,0,0.7); padding: 4px; z-index: 100; max-width: 90%; }
 .debug.show { display: block; }
@@ -80,6 +93,7 @@ button:active { background: var(--mu); color: var(--br); }
   .pad .arr.l, .pad .arr.r { margin-top: -12px; }
   #minimap { width: 90px; height: 90px; }
   #fire { min-width: 108px; padding: 16px 18px; }
+  #rl { min-width: 108px; padding: 12px 14px; font-size: 15px; }
   .hud-top { gap: 6px; font-size: 12px; }
   .bar-wrap { max-width: 108px; min-width: 72px; }
   .topbar button { padding: 10px 12px; font-size: 14px; min-height: 44px; }
@@ -96,7 +110,7 @@ button:active { background: var(--mu); color: var(--br); }
   <h1>Get Whitey</h1>
   <div class="hud-top">
     <div class="bar-wrap"><div class="bar-label">HP <span id="hp-text">100</span></div><div class="bar"><div class="bar-fill" id="hp-bar" style="width:100%"></div></div></div>
-    <div class="bar-wrap"><div class="bar-label">Slugs <b id="ammo-text">12</b></div><div class="bar"><div class="bar-fill ammo" id="ammo-bar" style="width:100%"></div></div></div>
+    <div class="bar-wrap"><div class="bar-label">Slugs <b id="ammo-text">6 / 6</b></div><div class="bar"><div class="bar-fill ammo" id="ammo-bar" style="width:100%"></div></div></div>
     <div>Score <b id="sc">0</b></div>
     <div>Downed <b id="kl">0</b>/10</div>
   </div>
@@ -106,8 +120,8 @@ button:active { background: var(--mu); color: var(--br); }
     <div id="msg"></div>
     <div id="ov">
       <h1 style="font-size:clamp(24px,6vw,42px)">Get Whitey</h1>
-      <p>Dig it, brother. The Klan goons in the sheets took over the block. You're packing a 1974 Colt Python (.357 Magnum, 4-inch barrel) and twelve slugs of pure justice. Clear all ten jive turkeys, then split. Grab gold ammo crates for twelve more rounds, and longer shots pay more.</p>
-      <p style="font-size:13px;opacity:0.85">Desktop: click the view to lock mouse • WASD move • Space fire • R reload • Esc pause<br>Mobile: drag the circular pad to steer and move • Fire shoots</p>
+      <p>Dig it, brother. The Klan goons in the sheets took over the block. You're packing a 1974 Colt Python (.357 Magnum, 4-inch barrel) with six in the cylinder and six on you. Finish those first six and you gotta reload. A gold +12 crate is stashed on the far side of the maze — the minimap won't snitch, so hunt it down. Clear all ten jive turkeys, then split. Longer shots pay more.</p>
+      <p style="font-size:13px;opacity:0.85">Desktop: click the view to lock mouse • WASD move • Space fire • R reload • Esc pause<br>Mobile: drag the circular pad to steer and move • Reload tops off the cylinder • Fire shoots</p>
       <button type="button" id="go">Start the Funk</button>
     </div>
     <div id="pause">
@@ -125,11 +139,11 @@ button:active { background: var(--mu); color: var(--br); }
       <div class="puck" id="puck"></div>
     </div>
     <div class="act">
-      <button type="button" id="rl">Reload</button>
+      <button type="button" id="rl" aria-label="Reload cylinder from reserve ammo">Reload</button>
       <button type="button" id="fire">Fire!</button>
     </div>
   </div>
-  <div class="controls-hint">Drag the circle to follow a direction • Hold Fire to shoot • WASD still works</div>
+  <div class="controls-hint">Drag the circle to follow a direction • Reload after 6 shots • Fire shoots • WASD still works</div>
 </div>
 <div id="debug" class="debug">Loading...</div>
 <script>
@@ -149,8 +163,11 @@ const $ = id => document.getElementById(id);
 const SP = [[13.5,1.5],[7.5,1.5],[5.5,3.5],[11.5,3.5],[13.5,5.5],[9.5,7.5],[3.5,9.5],[13.5,9.5],[5.5,11.5],[14.5,13.5]];
 const HIT = ["Dig it, sucka!","Right on, brother!","Jive turkey down!","Can ya dig it?!","Sock it to 'em!","That sheet's gettin' laundered, baby!","Solid! Keep on truckin'!","Outta sight!","Foxy! That's one less honky hood!"];
 const HURT = ["Ow! Watch the 'fro, man!","Don't be messin' with my threads, turkey!","Aw, that's cold, brother!","Jive sucka got me!"];
-const AMMO_MAX = 12;
-let P, E, ammo, hp, kills, score, prize, state = 'menu', zb = [], shake = 0, flash = 0, recoil = 0, rel = 0, msgT = 0, last = 0, K = {}, paused = false, mouseLocked = false, aimingAt = false;
+const CYLINDER = 6;
+const START_RESERVE = 6;
+const PRIZE_ROUNDS = 12;
+const RELOAD_MS = 900;
+let P, E, loaded, reserve, hp, kills, score, prize, state = 'menu', zb = [], shake = 0, flash = 0, recoil = 0, rel = 0, msgT = 0, last = 0, K = {}, paused = false, mouseLocked = false, aimingAt = false;
 let analog = { fwd: 0, turn: 0, active: false, pid: null };
 
 function say(t, d = 2200) { $('msg').textContent = t; msgT = d; }
@@ -159,33 +176,60 @@ function openTiles() {
   for (let y = 1; y < 15; y++) for (let x = 1; x < 15; x++) if (MAP[y][x] === 0) tiles.push([x + 0.5, y + 0.5]);
   return tiles;
 }
-function spawnPrize() {
+function bfsFrom(sx, sy) {
+  const dist = Array.from({ length: 16 }, () => Array(16).fill(-1));
+  const q = [[sx, sy]];
+  dist[sy][sx] = 0;
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (let i = 0; i < q.length; i++) {
+    const [x, y] = q[i];
+    for (const [dx, dy] of dirs) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx > 15 || ny > 15) continue;
+      if (MAP[ny][nx] !== 0 || dist[ny][nx] >= 0) continue;
+      dist[ny][nx] = dist[y][x] + 1;
+      q.push([nx, ny]);
+    }
+  }
+  return dist;
+}
+function spawnPrize(fromX, fromY) {
+  const ox = fromX ?? (P ? P.x : 1.5);
+  const oy = fromY ?? (P ? P.y : 13.5);
+  const dist = bfsFrom(ox | 0, oy | 0);
   const tiles = openTiles().filter(([x, y]) => {
-    if (Math.hypot(x - P.x, y - P.y) < 2.4) return false;
+    const tx = x | 0, ty = y | 0;
+    if (dist[ty][tx] < 0) return false;
+    if (Math.hypot(x - ox, y - oy) < 2.4) return false;
     if (prize && Math.hypot(x - prize.x, y - prize.y) < 1.2) return false;
     return !E.some(e => e.alive && Math.hypot(e.x - x, e.y - y) < 0.9);
   });
-  const pool = tiles.length ? tiles : openTiles();
-  const pick = pool[Math.random() * pool.length | 0];
-  prize = { x: pick[0], y: pick[1], bob: Math.random() * 6, alive: 1 };
+  const pool = tiles.length ? tiles : openTiles().filter(([x, y]) => dist[y | 0][x | 0] >= 0);
+  let far = 0;
+  for (const [x, y] of pool) far = Math.max(far, dist[y | 0][x | 0]);
+  const picks = pool.filter(([x, y]) => dist[y | 0][x | 0] >= far - 1);
+  const pick = (picks.length ? picks : pool)[Math.random() * (picks.length ? picks.length : pool.length) | 0];
+  prize = { x: pick[0], y: pick[1], bob: Math.random() * 6, alive: 1, path: far };
 }
 function reset() {
   P = { x: 1.5, y: 13.5, a: -Math.PI / 2 };
   E = SP.map(s => ({ x: s[0], y: s[1], alive: 1, cd: 1 + Math.random() * 2, ph: Math.random() * 6, flash: 0 }));
-  ammo = AMMO_MAX; hp = 100; kills = 0; score = 0; rel = 0; state = 'play'; paused = false;
+  loaded = CYLINDER; reserve = START_RESERVE; hp = 100; kills = 0; score = 0; rel = 0; state = 'play'; paused = false;
   prize = null;
-  spawnPrize();
-  say("Ain't no party like a shoot-'em-up party!", 2800);
+  spawnPrize(P.x, P.y);
+  say("Six in the wheel, six on you. Hunt that far crate, brother!", 2800);
   hud();
   debug('Game started');
 }
 function hud() {
   $('hp-text').textContent = Math.max(0, Math.round(hp));
   $('hp-bar').style.width = Math.max(0, hp) + '%';
-  $('ammo-text').textContent = Math.max(0, ammo);
-  $('ammo-bar').style.width = Math.min(100, ammo / AMMO_MAX * 100) + '%';
+  $('ammo-text').textContent = Math.max(0, loaded) + ' / ' + Math.max(0, reserve);
+  $('ammo-bar').style.width = Math.min(100, loaded / CYLINDER * 100) + '%';
   $('kl').textContent = kills;
   $('sc').textContent = score;
+  const rl = $('rl');
+  if (rl) rl.classList.toggle('need-reload', state === 'play' && loaded <= 0 && reserve > 0 && rel <= 0);
 }
 function wall(x, y) { return MAP[y | 0]?.[x | 0] !== 0; }
 function los(a, b) {
@@ -372,14 +416,59 @@ function snd(f, d, v) {
     gn.gain.value = v; s.buffer = b; s.connect(gn).connect(sfxGain || ac.destination); s.start();
   } catch (e) {}
 }
+function clickTone(t, freq, dur, peak, type) {
+  const o = ac.createOscillator(), g = envGain(t, 0.002, dur, peak);
+  o.type = type || 'square';
+  o.frequency.setValueAtTime(freq, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(40, freq * 0.45), t + dur);
+  o.connect(g).connect(sfxGain || ac.destination);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+function playEmptyClick() {
+  try {
+    ensureAudio();
+    if (ac.state === 'suspended') ac.resume();
+    const t = ac.currentTime;
+    clickTone(t, 920, 0.035, 0.22, 'square');
+    clickTone(t + 0.04, 240, 0.05, 0.16, 'triangle');
+  } catch (e) { snd(8, .04, .2); }
+}
+function playReloadSfx() {
+  try {
+    ensureAudio();
+    if (ac.state === 'suspended') ac.resume();
+    const t = ac.currentTime;
+    clickTone(t, 180, 0.08, 0.2, 'sawtooth');
+    clickTone(t + 0.12, 640, 0.04, 0.18, 'square');
+    clickTone(t + 0.22, 520, 0.035, 0.16, 'square');
+    clickTone(t + 0.32, 700, 0.035, 0.16, 'square');
+    clickTone(t + 0.48, 410, 0.05, 0.2, 'triangle');
+    clickTone(t + 0.7, 260, 0.07, 0.22, 'sawtooth');
+  } catch (e) { snd(6, .12, .3); }
+}
+function playPickupSfx() {
+  try {
+    ensureAudio();
+    if (ac.state === 'suspended') ac.resume();
+    const t = ac.currentTime;
+    clickTone(t, 520, 0.08, 0.2, 'triangle');
+    clickTone(t + 0.08, 780, 0.1, 0.22, 'triangle');
+    clickTone(t + 0.18, 1040, 0.12, 0.18, 'sine');
+  } catch (e) { snd(7, .08, .35); }
+}
 function takedownScore(d) {
   const base = Math.round(50 + d * 40);
   return d >= 5.5 ? base + 60 : base;
 }
 function fire() {
   if (state !== 'play' || paused || rel > 0) return;
-  if (ammo <= 0) { say("Click! Outta slugs, jive turkey! Grab a crate or reload!"); snd(8, .04, .2); return; }
-  ammo--; recoil = 1; flash = 1; shake = 5; snd(3, .28, .65); hud();
+  if (loaded <= 0) {
+    playEmptyClick();
+    say(reserve > 0 ? "EMPTY — RELOAD!" : "EMPTY — RELOAD! Hunt that gold crate for more slugs!", 2200);
+    hud();
+    return;
+  }
+  loaded--; recoil = 1; flash = 1; shake = 5; snd(3, .28, .65); hud();
   let best = null, bd = 99;
   for (const e of E) {
     if (!e.alive) continue;
@@ -400,15 +489,20 @@ function fire() {
       setTimeout(() => over("Mission accomplished, brother! Right on! The man ain't gettin' down no more. Can ya dig it?", "Run It Back"), 1000);
     }
   }
-  if (ammo === 0 && state === 'play') {
-    say("Empty! Grab a gold crate or hit reload, baby!");
-    if (!prize || !prize.alive) spawnPrize();
-  } else if (ammo <= 3 && (!prize || !prize.alive) && state === 'play') spawnPrize();
-  debug('Fired, ammo=' + ammo);
+  if (loaded === 0 && state === 'play') {
+    say(reserve > 0 ? "EMPTY — RELOAD!" : "Cylinder's dry! Find that gold crate on the far side!", 2400);
+    if (!prize || !prize.alive) spawnPrize(P.x, P.y);
+  } else if (loaded + reserve <= 2 && (!prize || !prize.alive) && state === 'play') spawnPrize(P.x, P.y);
+  debug('Fired, loaded=' + loaded + ' reserve=' + reserve);
 }
 function reload() {
-  if (state !== 'play' || paused || rel > 0 || ammo >= AMMO_MAX) return;
-  rel = 1100; say("Loadin' up, baby! Twelve more slugs of soul!");
+  if (state !== 'play' || paused || rel > 0) return;
+  if (loaded >= CYLINDER) { say("Cylinder's already full, brother!", 1600); return; }
+  if (reserve <= 0) { say("No reserve slugs! Hunt that gold crate!", 2000); playEmptyClick(); return; }
+  rel = RELOAD_MS;
+  playReloadSfx();
+  say("Reloadin' the wheel, baby!", 1600);
+  hud();
   debug('Reloading...');
 }
 function over(t, b) {
@@ -537,12 +631,12 @@ updateMusicButton();
 function collectPrize() {
   if (!prize || !prize.alive) return;
   if (Math.hypot(P.x - prize.x, P.y - prize.y) > 0.58) return;
-  ammo += AMMO_MAX;
+  reserve += PRIZE_ROUNDS;
   prize.alive = 0;
   hud();
-  snd(7, .08, .35);
-  say("+12 SLUGS! Gold crate collected, baby!", 2400);
-  spawnPrize();
+  playPickupSfx();
+  say("+12 RESERVE! Gold crate collected, baby!", 2400);
+  spawnPrize(P.x, P.y);
 }
 
 function step(dt) {
@@ -565,7 +659,16 @@ function step(dt) {
   if (prize) prize.bob += s * 5;
   if (rel > 0) {
     rel -= dt;
-    if (rel <= 0) { rel = 0; ammo = Math.max(ammo, AMMO_MAX); hud(); snd(6, .05, .3); }
+    if (rel <= 0) {
+      rel = 0;
+      const need = CYLINDER - loaded;
+      const take = Math.min(need, reserve);
+      loaded += take;
+      reserve -= take;
+      hud();
+      snd(6, .05, .28);
+      if (loaded > 0) say(loaded + " in the wheel, " + reserve + " on you.", 1600);
+    }
   }
   aimingAt = false;
   for (const e of E) {
@@ -669,24 +772,37 @@ function drawDowned(e) {
 }
 
 function drawPrize(p) {
-  const bob = Math.sin(p.bob) * 5;
-  g.fillStyle = 'rgba(0,0,0,0.35)';
-  g.beginPath(); g.ellipse(0, 6, 22, 6, 0, 0, 7); g.fill();
+  const bob = Math.sin(p.bob) * 7;
+  const pulse = 0.55 + Math.sin(p.bob * 3.2) * 0.28;
+  g.fillStyle = 'rgba(255, 210, 50,' + (0.22 + pulse * 0.22) + ')';
+  g.beginPath(); g.ellipse(0, 8, 30, 10, 0, 0, 7); g.fill();
+  g.fillStyle = 'rgba(0,0,0,0.38)';
+  g.beginPath(); g.ellipse(0, 6, 24, 7, 0, 0, 7); g.fill();
+  const beam = g.createLinearGradient(0, -108, 0, 10);
+  beam.addColorStop(0, 'rgba(255,236,140,0)');
+  beam.addColorStop(0.45, 'rgba(255,214,70,' + (0.16 + pulse * 0.16) + ')');
+  beam.addColorStop(1, 'rgba(255,190,40,' + (0.28 + pulse * 0.2) + ')');
+  g.fillStyle = beam;
+  g.fillRect(-8, -110, 16, 118);
   g.save(); g.translate(0, bob);
-  g.fillStyle = '#8a4a12';
-  g.fillRect(-18, -28, 36, 26);
-  g.fillStyle = '#f2b134';
-  g.fillRect(-16, -26, 32, 22);
+  g.fillStyle = '#6a320c';
+  g.fillRect(-22, -34, 44, 32);
+  g.fillStyle = '#f6c445';
+  g.fillRect(-20, -32, 40, 28);
+  g.fillStyle = '#ffe27a';
+  g.fillRect(-20, -32, 40, 6);
   g.fillStyle = '#e8641b';
-  g.fillRect(-16, -18, 32, 5);
-  g.fillStyle = '#fff4c4';
-  g.fillRect(-4, -24, 8, 18);
+  g.fillRect(-20, -20, 40, 6);
+  g.fillStyle = '#fff8d0';
+  g.fillRect(-5, -30, 10, 24);
   g.fillStyle = '#3a1c0a';
-  g.font = 'bold 11px sans-serif';
+  g.font = 'bold 13px sans-serif';
   g.textAlign = 'center';
   g.fillText('+12', 0, -8);
-  g.fillStyle = 'rgba(255,230,120,0.55)';
-  g.beginPath(); g.arc(0, -34, 7 + Math.sin(p.bob * 2) * 1.5, 0, 7); g.fill();
+  g.fillStyle = 'rgba(255,240,160,' + (0.45 + pulse * 0.4) + ')';
+  g.beginPath(); g.arc(0, -42, 9 + Math.sin(p.bob * 2) * 2.2, 0, 7); g.fill();
+  g.fillStyle = 'rgba(255,255,220,0.9)';
+  g.beginPath(); g.arc(0, -42, 3.4, 0, 7); g.fill();
   g.restore();
 }
 
@@ -759,7 +875,7 @@ function draw(t) {
   g.moveTo(W / 2, H / 2 - 8); g.lineTo(W / 2, H / 2 - 3);
   g.moveTo(W / 2, H / 2 + 3); g.lineTo(W / 2, H / 2 + 8);
   g.stroke();
-  const dip = rel > 0 ? Math.sin(Math.min(1, (1100 - rel) / 1100) * Math.PI) * 70 : 0;
+  const dip = rel > 0 ? Math.sin(Math.min(1, (RELOAD_MS - rel) / RELOAD_MS) * Math.PI) * 70 : 0;
   const bob = state === 'play' && !paused && (K.f || K.b || Math.abs(analog.fwd) > 0.05) ? Math.sin(t / 110) * 3 : 0;
   g.save();
   g.translate(W / 2, H + dip + bob + recoil * 12);
@@ -794,13 +910,6 @@ function draw(t) {
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (MAP[y][x]) {
     mg.fillStyle = '#e8641b';
     mg.fillRect(ox + x * scale, oy + y * scale, scale - 0.5, scale - 0.5);
-  }
-  if (prize && prize.alive) {
-    const pxm = ox + prize.x * scale, pym = oy + prize.y * scale;
-    mg.fillStyle = '#fff4a8';
-    mg.fillRect(pxm - 3.4, pym - 3.4, 6.8, 6.8);
-    mg.fillStyle = '#f2b134';
-    mg.fillRect(pxm - 2.2, pym - 2.2, 4.4, 4.4);
   }
   for (const e of E) if (e.alive) {
     const ex = ox + e.x * scale, ey = oy + e.y * scale;
@@ -845,6 +954,20 @@ addEventListener('mousemove', e => {
   if (mouseLocked && state === 'play' && !paused) P.a += e.movementX * 0.0024;
 });
 addEventListener('contextmenu', e => e.preventDefault());
+window.GW = {
+  snapshot() {
+    return {
+      loaded, reserve, rel, state, paused,
+      px: P ? P.x : 0, py: P ? P.y : 0,
+      prize: prize ? { x: prize.x, y: prize.y, alive: prize.alive, path: prize.path || 0 } : null,
+      msg: $('msg').textContent,
+      hud: $('ammo-text').textContent,
+      bar: $('ammo-bar').style.width
+    };
+  },
+  start, fire, reload, collectPrize,
+  warp(x, y) { if (P) { P.x = x; P.y = y; } }
+};
 debug('Ready. Click Start the Funk.');
 </script>
 </body>
