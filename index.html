@@ -82,14 +82,16 @@ button:active { background: var(--mu); color: var(--br); }
   #fire { min-width: 108px; padding: 16px 18px; }
   .hud-top { gap: 6px; font-size: 12px; }
   .bar-wrap { max-width: 108px; min-width: 72px; }
+  .topbar button { padding: 10px 12px; font-size: 14px; min-height: 44px; }
 }
 </style>
 </head>
 <body>
 <div id="app">
-  <div style="display:flex;gap:8px;justify-content:center;margin-bottom:6px;">
+  <div class="topbar" style="display:flex;gap:8px;justify-content:center;margin-bottom:6px;flex-wrap:wrap;">
     <button type="button" id="btn-fs">⛶ Fullscreen</button>
     <button type="button" id="btn-pause">⏸ Pause</button>
+    <button type="button" id="btn-music" aria-pressed="true">♪ Music On</button>
   </div>
   <h1>Get Whitey</h1>
   <div class="hud-top">
@@ -194,14 +196,180 @@ function los(a, b) {
   }
   return true;
 }
-let ac;
+let ac, master, musicGain, sfxGain;
+let musicOn = true, musicClock = null, nextNoteTime = 0, musicStep = 0, audioUnlocked = false;
+const BPM = 110;
+const STEPS = 64;
+const BASS = [
+  28,0,28,31, 0,33,0,35, 28,0,38,0, 35,33,31,28,
+  28,0,35,0, 33,31,28,0, 40,0,38,35, 0,33,31,28,
+  28,0,28,31, 0,33,35,0, 28,31,0,33, 35,0,38,35,
+  28,0,40,38, 35,0,33,31, 28,0,35,0, 33,31,28,26
+];
+const KICK = [0,3,6,8,11,14, 16,19,22,24,27,30, 32,35,38,40,43,46, 48,51,54,56,59,62];
+const SNARE = [4,12, 20,28, 36,44, 52,60];
+const CLAV = {
+  2:[52,55,59,62], 7:[52,55,59,62], 10:[50,53,57,60], 15:[52,55,59,62],
+  18:[52,55,59,62], 23:[55,59,62,66], 26:[50,53,57,60], 31:[52,55,59,62],
+  34:[52,55,59,62], 39:[52,55,59,62], 42:[57,60,64,67], 47:[52,55,59,62],
+  50:[52,55,59,62], 55:[55,59,62,66], 58:[50,53,57,60], 63:[52,55,59,62]
+};
+const BRASS = { 16:[52,55,59], 30:[50,53,57], 32:[52,55,59,62], 46:[55,59,62], 48:[52,55,59], 62:[50,53,57,60] };
+
+function midiHz(n) { return 440 * Math.pow(2, (n - 69) / 12); }
+function ensureAudio() {
+  if (ac) return ac;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  ac = new AC();
+  master = ac.createDynamicsCompressor();
+  master.threshold.value = -18;
+  master.knee.value = 16;
+  master.ratio.value = 4;
+  master.attack.value = 0.004;
+  master.release.value = 0.18;
+  master.connect(ac.destination);
+  musicGain = ac.createGain();
+  musicGain.gain.value = 0.0001;
+  musicGain.connect(master);
+  sfxGain = ac.createGain();
+  sfxGain.gain.value = 0.92;
+  sfxGain.connect(master);
+  return ac;
+}
+function unlockAudio() {
+  try {
+    ensureAudio();
+    if (ac.state === 'suspended') ac.resume();
+    audioUnlocked = true;
+    syncMusic();
+  } catch (e) {}
+}
+function updateMusicButton() {
+  const btn = $('btn-music');
+  if (!btn) return;
+  btn.textContent = musicOn ? '♪ Music On' : '♪ Music Off';
+  btn.setAttribute('aria-pressed', musicOn ? 'true' : 'false');
+  btn.dataset.on = musicOn ? '1' : '0';
+  btn.dataset.playing = musicClock ? '1' : '0';
+  btn.dataset.ducked = (paused || state !== 'play') ? '1' : '0';
+}
+function envGain(t, a, d, peak) {
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
+  return g;
+}
+function noiseBurst(t, dur, hp, peak) {
+  const n = Math.max(1, ac.sampleRate * dur | 0);
+  const b = ac.createBuffer(1, n, ac.sampleRate), o = b.getChannelData(0);
+  for (let i = 0; i < n; i++) o[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.1);
+  const s = ac.createBufferSource(); s.buffer = b;
+  const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp;
+  const g = envGain(t, 0.002, dur, peak);
+  s.connect(f).connect(g).connect(musicGain);
+  s.start(t);
+}
+function playKick(t) {
+  const o = ac.createOscillator(), g = envGain(t, 0.004, 0.16, 0.72);
+  o.frequency.setValueAtTime(148, t);
+  o.frequency.exponentialRampToValueAtTime(44, t + 0.11);
+  o.connect(g).connect(musicGain);
+  o.start(t); o.stop(t + 0.18);
+}
+function playSnare(t) {
+  noiseBurst(t, 0.11, 1400, 0.34);
+  const o = ac.createOscillator(), g = envGain(t, 0.002, 0.07, 0.14);
+  o.type = 'triangle'; o.frequency.setValueAtTime(186, t);
+  o.connect(g).connect(musicGain);
+  o.start(t); o.stop(t + 0.09);
+}
+function playHat(t, open) {
+  noiseBurst(t, open ? 0.1 : 0.035, 7200, open ? 0.12 : 0.07);
+}
+function playBass(t, note, dur) {
+  const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = envGain(t, 0.01, dur, 0.34);
+  o.type = 'sawtooth'; o.frequency.value = midiHz(note);
+  f.type = 'lowpass';
+  f.frequency.setValueAtTime(480, t);
+  f.frequency.exponentialRampToValueAtTime(170, t + dur);
+  o.connect(f).connect(g).connect(musicGain);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+function playClav(t, notes) {
+  const f = ac.createBiquadFilter(), g = envGain(t, 0.004, 0.15, 0.13);
+  f.type = 'bandpass'; f.Q.value = 5.5;
+  f.frequency.setValueAtTime(420, t);
+  f.frequency.exponentialRampToValueAtTime(1750, t + 0.07);
+  f.frequency.exponentialRampToValueAtTime(520, t + 0.17);
+  f.connect(g).connect(musicGain);
+  for (const n of notes) {
+    const o = ac.createOscillator();
+    o.type = 'square'; o.frequency.value = midiHz(n);
+    o.connect(f); o.start(t); o.stop(t + 0.19);
+  }
+}
+function playBrass(t, notes) {
+  const f = ac.createBiquadFilter(), g = envGain(t, 0.03, 0.26, 0.11);
+  f.type = 'lowpass'; f.frequency.value = 1350;
+  f.connect(g).connect(musicGain);
+  for (const n of notes) {
+    const o = ac.createOscillator();
+    o.type = 'sawtooth'; o.frequency.value = midiHz(n);
+    o.connect(f); o.start(t); o.stop(t + 0.32);
+  }
+}
+function playStep(step, t) {
+  const s = step % 16;
+  if (KICK.indexOf(step) >= 0) playKick(t);
+  if (SNARE.indexOf(step) >= 0) playSnare(t);
+  playHat(t, s === 14);
+  if (BASS[step]) playBass(t, BASS[step], 0.13);
+  if (CLAV[step]) playClav(t, CLAV[step]);
+  if (BRASS[step]) playBrass(t, BRASS[step]);
+}
+function scheduleMusic() {
+  if (!ac || !musicOn || paused || state !== 'play') return;
+  const stepDur = 60 / BPM / 4;
+  while (nextNoteTime < ac.currentTime + 0.14) {
+    playStep(musicStep, nextNoteTime);
+    nextNoteTime += stepDur;
+    musicStep = (musicStep + 1) % STEPS;
+  }
+}
+function stopMusicClock() {
+  if (musicClock) { clearInterval(musicClock); musicClock = null; }
+}
+function startMusicClock() {
+  if (!ac || musicClock || !musicOn || paused || state !== 'play') return;
+  nextNoteTime = ac.currentTime + 0.05;
+  scheduleMusic();
+  musicClock = setInterval(scheduleMusic, 25);
+}
+function syncMusic() {
+  if (ac && musicGain) {
+    const t = ac.currentTime;
+    const audible = musicOn && audioUnlocked && !paused && state === 'play';
+    musicGain.gain.cancelScheduledValues(t);
+    musicGain.gain.setTargetAtTime(audible ? 0.24 : 0.0001, t, 0.04);
+    if (audible) startMusicClock();
+    else stopMusicClock();
+  }
+  updateMusicButton();
+}
+function toggleMusic() {
+  unlockAudio();
+  musicOn = !musicOn;
+  syncMusic();
+}
 function snd(f, d, v) {
   try {
-    ac = ac || new AudioContext();
+    ensureAudio();
+    if (ac.state === 'suspended') ac.resume();
     const n = ac.sampleRate * d, b = ac.createBuffer(1, n, ac.sampleRate), o = b.getChannelData(0);
     for (let i = 0; i < n; i++) o[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, f);
     const s = ac.createBufferSource(), gn = ac.createGain();
-    gn.gain.value = v; s.buffer = b; s.connect(gn).connect(ac.destination); s.start();
+    gn.gain.value = v; s.buffer = b; s.connect(gn).connect(sfxGain || ac.destination); s.start();
   } catch (e) {}
 }
 function takedownScore(d) {
@@ -228,6 +396,7 @@ function fire() {
     say('+' + pts + tag + '  ' + HIT[Math.random() * HIT.length | 0], 2400);
     if (kills === E.length) {
       state = 'win';
+      syncMusic();
       setTimeout(() => over("Mission accomplished, brother! Right on! The man ain't gettin' down no more. Can ya dig it?", "Run It Back"), 1000);
     }
   }
@@ -252,6 +421,7 @@ function start() {
   $('ov').style.display = 'none';
   $('pause').style.display = 'none';
   reset();
+  unlockAudio();
   if (document.pointerLockElement) document.exitPointerLock();
   debug('Started');
 }
@@ -335,12 +505,15 @@ function setupButtons() {
   if (go) go.onclick = start;
   $('fire').onclick = fire;
   $('rl').onclick = reload;
-  $('resume').onclick = () => { paused = false; $('pause').style.display = 'none'; debug('Resumed'); };
-  $('btn-pause').onclick = () => { if (state === 'play') { paused = true; $('pause').style.display = 'flex'; debug('Paused'); } };
+  $('resume').onclick = () => { paused = false; $('pause').style.display = 'none'; syncMusic(); debug('Resumed'); };
+  $('btn-pause').onclick = () => { if (state === 'play') { paused = true; $('pause').style.display = 'flex'; syncMusic(); debug('Paused'); } };
   $('btn-fs').onclick = () => {
     if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
     else document.exitFullscreen();
   };
+  $('btn-music').onclick = toggleMusic;
+  addEventListener('pointerdown', unlockAudio, { once: true });
+  addEventListener('keydown', unlockAudio, { once: true });
 
   setupPad();
 
@@ -359,6 +532,7 @@ function setupButtons() {
   debug('Buttons bound. Try Start.');
 }
 setupButtons();
+updateMusicButton();
 
 function collectPrize() {
   if (!prize || !prize.alive) return;
@@ -413,6 +587,7 @@ function step(dt) {
         say(HURT[Math.random() * HURT.length | 0]);
         if (hp <= 0) {
           state = 'dead';
+          syncMusic();
           setTimeout(() => over("The Klan got the drop on ya. Shake it off, brother, and get back out there!", "Try Again"), 600);
         }
       }
@@ -660,6 +835,7 @@ addEventListener('keydown', e => {
     paused = !paused;
     $('pause').style.display = paused ? 'flex' : 'none';
     if (document.pointerLockElement && paused) document.exitPointerLock();
+    syncMusic();
   }
   else if (KM[e.key]) { K[KM[e.key]] = 1; e.preventDefault(); }
 });
