@@ -1271,15 +1271,10 @@ function setupButtons() {
   setupSprintButton();
 
   cv.addEventListener('click', () => {
-    if (state === 'play' && !paused) {
-      if (!document.pointerLockElement) cv.requestPointerLock().catch(() => {});
-      else fire();
+    if (state === 'play' && !paused && !document.pointerLockElement) {
+      cv.requestPointerLock().catch(() => {});
     }
   });
-  cv.addEventListener('touchstart', (e) => {
-    e.preventDefault();
-    if (state === 'play' && !paused) fire();
-  }, { passive: false });
 
   debug('Buttons bound. Try Start.');
 }
