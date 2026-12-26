@@ -263,7 +263,7 @@ button:active { background: var(--mu); color: var(--br); }
       <h1 class="ov-title">Get Whitey</h1>
       <p>Dig it, brother. The Klan goons in the sheets took over the block. You're packing a 1974 Colt Python (.357 Magnum, 4-inch barrel) with six in the cylinder and six on you. Finish those first six and you gotta reload. A gold +12 crate is stashed in a far-side room — the minimap won't snitch, so hunt it down. Tap Sprint to dash, or hold it (or Shift) while you move. Clear all ten jive turkeys, then split. Longer shots pay more.</p>
       <p id="start-best">BEST <b>0</b></p>
-      <p style="font-size:13px;opacity:0.85">Desktop: click the view to lock mouse • WASD move • Shift sprint • Space fire • R reload • Esc pause<br>Mobile: drag the circular pad to steer and move • Tap Sprint to dash, or hold it • Reload tops off the cylinder • Fire shoots</p>
+      <p style="font-size:13px;opacity:0.85">Desktop: WASD move • Shift sprint • Space fire • R reload • Esc pause<br>Mobile: drag the circular pad to steer and move • Tap Sprint to dash, or hold it • Reload tops off the cylinder • Fire shoots</p>
       <button type="button" id="go">Start the Funk</button>
     </div>
     <div id="pause">
@@ -1269,17 +1269,6 @@ function setupButtons() {
 
   setupPad();
   setupSprintButton();
-
-  cv.addEventListener('click', () => {
-    if (state === 'play' && !paused) {
-      if (!document.pointerLockElement) cv.requestPointerLock().catch(() => {});
-      else fire();
-    }
-  });
-  cv.addEventListener('touchstart', (e) => {
-    e.preventDefault();
-    if (state === 'play' && !paused) fire();
-  }, { passive: false });
 
   debug('Buttons bound. Try Start.');
 }
