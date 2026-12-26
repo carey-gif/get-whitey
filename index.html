@@ -31,6 +31,7 @@ h1 { margin: 0 0 6px; font-size: clamp(28px, 7vw, 52px); line-height: 1; color: 
   border-radius: 6px; padding: 4px 8px; letter-spacing: 0.04em; line-height: 1.1;
 }
 .lvl-badge.l2 { background: #1a222c; border-color: #9eb0c4; color: #e8eef4; }
+.lvl-badge.l3 { background: #2a1008; border-color: #ff7a2a; color: #ffe2b0; }
 .bar-wrap { flex: 1; max-width: 140px; min-width: 72px; }
 .bar-label { font-size: 12px; margin-bottom: 2px; }
 .bar { height: 14px; background: #2a1608; border: 2px solid var(--or); border-radius: 4px; overflow: hidden; }
@@ -38,6 +39,20 @@ h1 { margin: 0 0 6px; font-size: clamp(28px, 7vw, 52px); line-height: 1; color: 
 .bar-fill.ammo { background: linear-gradient(90deg, #4a5a1a, #8a9a34); }
 .bar-fill.sprint { background: linear-gradient(90deg, #b8860b, #f2d15a); }
 .bar-fill.sprint.low { background: linear-gradient(90deg, #8a3a12, #e8641b); }
+.bar-fill.cross { background: linear-gradient(90deg, #8a4a12, #e8a034); }
+.bar-fill.cross.hot { background: linear-gradient(90deg, #c43a1a, #ff6a1a); }
+.bar-fill.cross.blaze { background: linear-gradient(90deg, #ff3a10, #ffe27a); }
+.cross-hud {
+  display: none; margin: 0 0 8px; padding: 4px 6px 6px;
+  background: #2a1008; border: 2px solid #ff7a2a; border-radius: 6px;
+}
+.cross-hud.show { display: block; }
+.cross-hud .bar-label { display: flex; justify-content: space-between; gap: 8px; color: #ffd27a; }
+.cross-hud .bar { height: 16px; border-color: #ff7a2a; background: #1a0a06; }
+.new-best {
+  display: inline-block; margin-left: 6px; padding: 2px 7px; border-radius: 4px;
+  background: var(--mu); color: var(--br); font-size: 12px; letter-spacing: 0.04em;
+}
 #wrap { position: relative; flex: 1 1 auto; border: 5px solid var(--or); border-radius: 8px; background: #000; overflow: hidden; min-height: 96px; }
 canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; cursor: crosshair; }
 #msg { position: absolute; left: 0; right: 0; top: 12px; text-align: center; font-size: clamp(13px, 3.2vw, 20px); color: var(--mu); text-shadow: 2px 2px 0 #000; padding: 0 132px 0 12px; pointer-events: none; z-index: 5; }
@@ -135,6 +150,8 @@ button:active { background: var(--mu); color: var(--br); }
     gap: 4px 6px; font-size: 12px; align-items: center;
   }
   .lvl-badge { grid-row: 1 / span 2; padding: 3px 6px; font-size: 12px; }
+  .cross-hud { margin-bottom: 4px; padding: 3px 5px 4px; }
+  .cross-hud .bar { height: 12px; }
   .bar-wrap { max-width: none; min-width: 0; }
   .hud-stat { font-size: 12px; }
   .topbar { flex-wrap: nowrap; gap: 6px; }
@@ -173,12 +190,16 @@ button:active { background: var(--mu); color: var(--br); }
   .chrome h1 { display: none; }
   .topbar { margin: 0 !important; flex: 0 0 auto; gap: 4px !important; }
   .topbar button { padding: 3px 6px; font-size: 10px; min-height: 30px; border-width: 2px; white-space: nowrap; }
+  .chrome { flex-wrap: wrap; }
   .hud-top {
     flex: 1 1 auto; margin: 0; display: flex; flex-wrap: nowrap; gap: 6px;
     font-size: 11px; min-width: 0;
   }
   .lvl-badge { padding: 2px 6px; font-size: 11px; }
-  .bar-wrap { max-width: 110px; min-width: 64px; }
+  .bar-wrap { max-width: 92px; min-width: 52px; }
+  .cross-hud { flex: 1 1 100%; margin: 0; padding: 2px 6px 3px; }
+  .cross-hud .bar-label { font-size: 10px; margin-bottom: 1px; }
+  .cross-hud .bar { height: 10px; border-width: 1px; }
   .bar-label { font-size: 10px; margin-bottom: 1px; }
   .bar { height: 10px; border-width: 1px; }
   .hud-stat { font-size: 11px; }
@@ -226,7 +247,12 @@ button:active { background: var(--mu); color: var(--br); }
       <div class="bar-wrap"><div class="bar-label">Slugs <b id="ammo-text">6 / 6</b></div><div class="bar"><div class="bar-fill ammo" id="ammo-bar" style="width:100%"></div></div></div>
       <div class="bar-wrap"><div class="bar-label">Sprint <span id="sp-text">100</span></div><div class="bar"><div class="bar-fill sprint" id="sp-bar" style="width:100%"></div></div></div>
       <div class="hud-stat">Score <b id="sc">0</b></div>
+      <div class="hud-stat">BEST <b id="hs">0</b></div>
       <div class="hud-stat">Downed <b id="kl">0</b>/10</div>
+    </div>
+    <div class="cross-hud" id="cross-hud" aria-live="polite">
+      <div class="bar-label"><span>Cross Build / Ignition</span><b id="cross-text">0%</b></div>
+      <div class="bar"><div class="bar-fill cross" id="cross-bar" style="width:0%"></div></div>
     </div>
   </div>
   <div id="wrap">
@@ -236,6 +262,7 @@ button:active { background: var(--mu); color: var(--br); }
     <div id="ov">
       <h1 class="ov-title">Get Whitey</h1>
       <p>Dig it, brother. The Klan goons in the sheets took over the block. You're packing a 1974 Colt Python (.357 Magnum, 4-inch barrel) with six in the cylinder and six on you. Finish those first six and you gotta reload. A gold +12 crate is stashed in a far-side room — the minimap won't snitch, so hunt it down. Tap Sprint to dash, or hold it (or Shift) while you move. Clear all ten jive turkeys, then split. Longer shots pay more.</p>
+      <p id="start-best">BEST <b>0</b></p>
       <p style="font-size:13px;opacity:0.85">Desktop: click the view to lock mouse • WASD move • Shift sprint • Space fire • R reload • Esc pause<br>Mobile: drag the circular pad to steer and move • Tap Sprint to dash, or hold it • Reload tops off the cylinder • Fire shoots</p>
       <button type="button" id="go">Start the Funk</button>
     </div>
@@ -323,12 +350,41 @@ const LEVELS = {
       { x: 21.5, y: 4.5, k: 'steelbarrel' }, { x: 4.5, y: 8.4, k: 'bottles' },
       { x: 12.4, y: 7.4, k: 'menthol' }, { x: 19.5, y: 16.4, k: 'sign' }
     ],
-    enemy: 'trooper',
+    enemy: 'nazi',
     speed: 1.16, cd: 1.08, cdJitter: 0.32, hitFar: 0.44, hitClose: 0.9,
     sky0: '#0b1018', sky1: '#243044', fl0: '#0a0d12', fl1: '#2a3340',
     mmWall: '#8aa0b8', mmBg: '#0c1016',
-    startMsg: "Troopers ahead. Hunt the far crate!",
-    deathMsg: "Those troopers got the drop on ya. Shake it off and hit the fortress again!"
+    startMsg: "Nazis ahead. Hunt the far crate!",
+    deathMsg: "Those Nazis got the drop on ya. Shake it off and hit the fortress again!"
+  },
+  3: {
+    map: parseMap(["111111111111111111111111","100000000000000000000001","102000220000000220200201","102000020000000200000201","102000020000000200000201","102220020000000200222201","100000020000000200000001","122200020000000200022221","100000000000000000000001","100000000000000000000001","100000000000000000000001","100000000000000000000001","100000000000000000000001","100000000000000000000001","100000000000000000000001","100000000000000000000001","122200020000000200022221","100000020000000200000001","102220020000000200222201","102000020000000200000201","102000020000000200000201","102000220000000220200201","100000000000000000000001","111111111111111111111111"]),
+    spawns: [[12.5,8.5],[8.5,12.5],[16.5,12.5],[12.5,16.5],[3.5,3.5],[20.5,3.5],[20.5,20.5],[12.5,3.5],[3.5,12.5],[20.5,12.5]],
+    start: { x: 3.5, y: 19.5, a: -Math.PI / 2 },
+    props: [
+      { x: 3.4, y: 20.4, k: 'bottles' }, { x: 4.4, y: 19.6, k: 'menthol' },
+      { x: 4.5, y: 19.4, k: 'crate' }, { x: 1.5, y: 19.5, k: 'torch' },
+      { x: 8.5, y: 9.4, k: 'torch' }, { x: 15.5, y: 9.4, k: 'torch' },
+      { x: 8.5, y: 15.5, k: 'torch' }, { x: 15.5, y: 15.5, k: 'torch' },
+      { x: 10.4, y: 11.2, k: 'crate' }, { x: 13.6, y: 13.4, k: 'crate' },
+      { x: 9.5, y: 13.5, k: 'pitchfork' }, { x: 14.5, y: 10.5, k: 'pitchfork' },
+      { x: 11.4, y: 14.5, k: 'bottles' }, { x: 13.5, y: 9.5, k: 'menthol' },
+      { x: 7.5, y: 12.5, k: 'hay' }, { x: 16.5, y: 11.5, k: 'barrel' },
+      { x: 4.4, y: 3.4, k: 'crate' }, { x: 19.4, y: 3.5, k: 'pitchfork' },
+      { x: 4.4, y: 20.5, k: 'hay' }, { x: 20.4, y: 19.5, k: 'bottles' },
+      { x: 12.5, y: 1.5, k: 'torch' }, { x: 12.5, y: 22.5, k: 'torch' },
+      { x: 1.5, y: 12.5, k: 'crate' }, { x: 22.5, y: 12.5, k: 'barrel' },
+      { x: 6.5, y: 6.5, k: 'bottles' }, { x: 17.5, y: 6.5, k: 'menthol' },
+      { x: 6.5, y: 17.5, k: 'pitchfork' }, { x: 17.5, y: 17.5, k: 'crate' },
+      { x: 10.5, y: 6.4, k: 'torch' }, { x: 13.5, y: 17.5, k: 'torch' },
+      { x: 4.5, y: 8.5, k: 'hay' }, { x: 19.5, y: 15.5, k: 'bottles' }
+    ],
+    enemy: 'hood',
+    speed: 1.02, cd: 1.18, cdJitter: 0.36, hitFar: 0.4, hitClose: 0.9,
+    sky0: '#120806', sky1: '#6a2810', fl0: '#140c08', fl1: '#3a2214',
+    mmWall: '#d4783a', mmBg: '#140c08',
+    startMsg: "They're raisin' a cross in the yard! Stop 'em before they light it!",
+    deathMsg: "The Klan got the drop on ya. Shake it off and stop that cross!"
   }
 };
 let level = 1;
@@ -339,7 +395,7 @@ const mm = document.getElementById('minimap'), mg = mm.getContext('2d');
 let W = 480, H = 300;
 const $ = id => document.getElementById(id);
 const HIT = ["Dig it, sucka!","Right on, brother!","Jive turkey down!","Can ya dig it?!","Sock it to 'em!","That sheet's gettin' laundered, baby!","Solid! Keep on truckin'!","Outta sight!","Foxy! That's one less honky hood!"];
-const HIT2 = ["Trooper down!","Right on, brother!","Can ya dig it?!","Sock it to 'em!","Solid! Keep on truckin'!","Outta sight!","That's one less bunker bully!","Fortress funk, baby!"];
+const HIT2 = ["Nazi down!","Right on, brother!","Can ya dig it?!","Sock it to 'em!","Solid! Keep on truckin'!","Outta sight!","That's one less bunker bully!","Fortress funk, baby!"];
 const HURT = ["Ow! Watch the 'fro, man!","Don't be messin' with my threads, turkey!","Aw, that's cold, brother!","Jive sucka got me!"];
 const CYLINDER = 6;
 const START_RESERVE = 6;
@@ -351,16 +407,45 @@ const SPRINT_REGEN = 22;
 const SPRINT_DELAY = 0.4;
 const SPRINT_MULT = 1.72;
 const TEX = 64;
-const BOOT_LEVEL = new URLSearchParams(location.search).get('level') === '2' ? 2 : 1;
+const BOOT_Q = new URLSearchParams(location.search).get('level');
+const BOOT_LEVEL = BOOT_Q === '3' ? 3 : BOOT_Q === '2' ? 2 : 1;
+const HS_KEY = 'getWhiteyBest';
+const CROSS_FULL_SEC = 52;
+const CROSS_X = 12.5, CROSS_Y = 12.5;
+const CHALLENGE_BONUS = 1000;
 let P, E, PROPS = [], loaded, reserve, hp, kills, score = 0, prize, state = 'menu', zb = [], shake = 0, flash = 0, recoil = 0, rel = 0, msgT = 0, last = 0, K = {}, paused = false, mouseLocked = false, aimingAt = false;
 let analog = { fwd: 0, turn: 0, active: false, pid: null };
-let runScoreBase = 0;
+let runScoreBase = 0, runTakedownBase = 0;
 let stamina = SPRINT_MAX, sprintHeld = false, sprintLatched = false, sprinting = false, regenWait = 0, movingNow = false;
 const SPRINT_TAP_MS = 280;
-let wallTex = { 1: {}, 2: {} };
+let wallTex = { 1: {}, 2: {}, 3: {} };
 let propSpr = {};
+let highScore = 0, runBeatHigh = false, newHighThisRun = false;
+let crossProgress = 0, crossBurning = false, challengeBonus = 0, takedownTotal = 0;
 function LV() { return LEVELS[level]; }
 function mapSize() { MAPW = MAP[0].length; MAPH = MAP.length; }
+function loadHighScore() {
+  try {
+    const n = parseInt(localStorage.getItem(HS_KEY) || '0', 10);
+    highScore = Number.isFinite(n) && n > 0 ? n : 0;
+  } catch (e) { highScore = 0; }
+}
+function saveHighScore() {
+  try { localStorage.setItem(HS_KEY, String(highScore)); } catch (e) {}
+}
+function noteScore() {
+  if (score > highScore) {
+    highScore = score;
+    runBeatHigh = true;
+    newHighThisRun = true;
+    saveHighScore();
+  }
+}
+function bestMarkup() {
+  const badge = (newHighThisRun && score >= highScore && highScore > 0) ? ' <span class="new-best">NEW HIGH SCORE!</span>' : '';
+  return 'BEST <b>' + highScore + '</b>' + badge;
+}
+function aliveEnemies() { return E ? E.filter(e => e.alive).length : 0; }
 
 function rng(seed) {
   let s = seed >>> 0;
@@ -477,6 +562,7 @@ function makeBunker(seed) {
 function buildWallTextures() {
   wallTex[1] = { 1: makeConcrete(11, false), 2: makeBrick(21, false), 3: makeMetal(31, false), 4: makeWood(41) };
   wallTex[2] = { 1: makeBunker(51), 2: makeBrick(61, true), 3: makeMetal(71, true), 4: makeConcrete(81, true) };
+  wallTex[3] = { 1: makeConcrete(91, true), 2: makeBrick(101, false), 3: makeMetal(111, false), 4: makeWood(121) };
 }
 function drawPropCanvas(kind) {
   const c = makeCanvas(64, 64), x = c.getContext('2d');
@@ -632,11 +718,15 @@ function beginLevel(n, opts) {
   loaded = CYLINDER; reserve = START_RESERVE; hp = 100; kills = 0; rel = 0; state = 'play'; paused = false;
   stamina = SPRINT_MAX; sprinting = false; sprintHeld = false; sprintLatched = false; regenWait = 0;
   if (fresh && !keepScore) score = 0;
-  if (!keepScore) runScoreBase = 0;
-  else runScoreBase = score;
+  if (!keepScore) { runScoreBase = 0; runTakedownBase = 0; }
+  else { runScoreBase = score; runTakedownBase = takedownTotal; }
   prize = null;
   spawnProps();
   spawnPrize(P.x, P.y);
+  crossProgress = 0;
+  crossBurning = false;
+  challengeBonus = 0;
+  if (fresh && !keepScore) { takedownTotal = 0; runBeatHigh = false; newHighThisRun = false; }
   say(LV().startMsg, 2800);
   hud();
   debug('Level ' + level + ' started');
@@ -657,10 +747,24 @@ function hud() {
   }
   $('kl').textContent = kills;
   $('sc').textContent = score;
+  noteScore();
+  const hs = $('hs');
+  if (hs) hs.textContent = highScore;
+  const startBest = $('start-best');
+  if (startBest) startBest.innerHTML = 'BEST <b>' + highScore + '</b>';
   const lv = $('lv');
   if (lv) {
     lv.textContent = 'LVL ' + level;
     lv.classList.toggle('l2', level === 2);
+    lv.classList.toggle('l3', level === 3);
+  }
+  const ch = $('cross-hud'), ct = $('cross-text'), cb = $('cross-bar');
+  if (ch) ch.classList.toggle('show', level === 3 && state !== 'menu');
+  if (ct) ct.textContent = Math.round(crossProgress) + '%';
+  if (cb) {
+    cb.style.width = Math.max(0, Math.min(100, crossProgress)) + '%';
+    cb.classList.toggle('hot', crossProgress >= 55 && crossProgress < 85);
+    cb.classList.toggle('blaze', crossProgress >= 85);
   }
   const rl = $('rl');
   if (rl) rl.classList.toggle('need-reload', state === 'play' && loaded <= 0 && reserve > 0 && rel <= 0);
@@ -927,6 +1031,7 @@ function fire() {
     best.alive = 0; best.flash = 1; kills++;
     const pts = takedownScore(bd);
     score += pts;
+    takedownTotal += pts;
     hud();
     const tag = bd >= 5.5 ? ' LONG RANGE' : '';
     const lines = level === 2 ? HIT2 : HIT;
@@ -954,20 +1059,36 @@ function finishLevel() {
     state = 'levelclear';
     syncMusic();
     setTimeout(() => showLevelClear(), 1000);
+  } else if (level === 2) {
+    state = 'levelclear';
+    syncMusic();
+    setTimeout(() => showLevel2Clear(), 1000);
   } else {
+    challengeBonus = CHALLENGE_BONUS;
+    score += challengeBonus;
+    noteScore();
+    hud();
+    say('+1000 CHALLENGE BONUS!', 2800);
     state = 'win';
     syncMusic();
-    setTimeout(() => over("Mission accomplished, brother! Right on! The fortress is clear and the man ain't gettin' down no more. Can ya dig it?", "Play Again"), 1000);
+    setTimeout(() => over("They never got the fire lit, brother! You stopped the cross and earned a +1000 Challenge Bonus. Can ya dig it?", "Play Again"), 1000);
   }
 }
 function showLevelClear() {
-  $('ov').innerHTML = '<h1 class="ov-title">Level 1 Clear!</h1><p>The block is clean, brother. Next stop: the fortress, packed with black-uniform troopers. Score carries over, HP and slugs get topped off, and a fresh +12 crate is hidin\' in a far-side room.</p><p>Score so far <b>' + score + '</b> • Downed <b>' + kills + '</b>/10</p><button type="button" id="go">Start Level 2</button>';
+  $('ov').innerHTML = '<h1 class="ov-title">Level 1 Clear!</h1><p>The block is clean, brother. Next stop: the fortress, packed with black-uniform Nazis. Score carries over, HP and slugs get topped off, and a fresh +12 crate is hidin\' in a far-side room.</p><p>Score so far <b>' + score + '</b> • Downed <b>' + kills + '</b>/10</p><p>' + bestMarkup() + '</p><button type="button" id="go">Start Level 2</button>';
   $('ov').style.display = 'flex';
   const go = $('go');
   if (go) go.onclick = startLevel2;
 }
+function showLevel2Clear() {
+  $('ov').innerHTML = '<h1 class="ov-title">Level 2 Complete!</h1><p>The fortress is clear, brother. Next stop: the challenge yard, where ten Klan men are raisin\' a wooden cross. If they light it, you lose. Drop all ten before the meter hits 100% and you bag a +1000 Challenge Bonus. Score carries over, HP and slugs get topped off, and a fresh +12 crate is hidin\' on the far side.</p><p>Score so far <b>' + score + '</b> • Downed <b>' + kills + '</b>/10</p><p>' + bestMarkup() + '</p><button type="button" id="go">Start Level 3</button>';
+  $('ov').style.display = 'flex';
+  const go = $('go');
+  if (go) go.onclick = startLevel3;
+}
 function over(t, b) {
-  $('ov').innerHTML = '<h1 class="ov-title">' + (state === 'win' ? 'Right On!' : 'You Got Burned') + '</h1><p>' + t + '</p><p>Score <b>' + score + '</b> • Downed <b>' + kills + '</b>/10 • LVL ' + level + '</p><button type="button" id="go">' + b + '</button>';
+  const bonusLine = challengeBonus ? '<p>Takedowns <b>' + takedownTotal + '</b> • Challenge Bonus <b>+' + challengeBonus + '</b></p>' : '';
+  $('ov').innerHTML = '<h1 class="ov-title">' + (state === 'win' ? 'Right On!' : 'You Got Burned') + '</h1><p>' + t + '</p><p>Score <b>' + score + '</b> • Downed <b>' + kills + '</b>/10 • LVL ' + level + '</p>' + bonusLine + '<p>' + bestMarkup() + '</p><button type="button" id="go">' + b + '</button>';
   $('ov').style.display = 'flex';
   const go = $('go');
   if (go) go.onclick = state === 'win' ? start : retryLevel;
@@ -981,10 +1102,30 @@ function startLevel2() {
   if (document.pointerLockElement) document.exitPointerLock();
   debug('Started Level 2');
 }
+function startLevel3() {
+  $('ov').style.display = 'none';
+  $('pause').style.display = 'none';
+  beginLevel(3, { fresh: false, keepScore: true });
+  unlockAudio();
+  syncMusic();
+  if (document.pointerLockElement) document.exitPointerLock();
+  debug('Started Level 3');
+}
+function igniteCross() {
+  if (state !== 'play' || level !== 3) return;
+  crossProgress = 100;
+  crossBurning = true;
+  state = 'dead';
+  hud();
+  syncMusic();
+  say("They lit the cross!", 2400);
+  setTimeout(() => over("They lit the cross!", "Try Again"), 900);
+}
 function retryLevel() {
   $('ov').style.display = 'none';
   $('pause').style.display = 'none';
   score = runScoreBase;
+  takedownTotal = runTakedownBase;
   beginLevel(level, { fresh: false, keepScore: true });
   unlockAudio();
   if (document.pointerLockElement) document.exitPointerLock();
@@ -993,7 +1134,8 @@ function retryLevel() {
 function start() {
   $('ov').style.display = 'none';
   $('pause').style.display = 'none';
-  if (BOOT_LEVEL === 2) beginLevel(2, { fresh: true });
+  if (BOOT_LEVEL === 3) beginLevel(3, { fresh: true });
+  else if (BOOT_LEVEL === 2) beginLevel(2, { fresh: true });
   else reset();
   unlockAudio();
   if (document.pointerLockElement) document.exitPointerLock();
@@ -1145,6 +1287,7 @@ buildWallTextures();
 buildPropSprites();
 setupButtons();
 updateMusicButton();
+loadHighScore();
 resizeView();
 addEventListener('resize', resizeView);
 addEventListener('orientationchange', () => setTimeout(resizeView, 80));
@@ -1240,6 +1383,13 @@ function step(dt) {
     }
     let da = Math.atan2(dy, dx) - P.a; da = Math.atan2(Math.sin(da), Math.cos(da));
     if (Math.abs(Math.sin(da)) * d < .45 && Math.cos(da) > 0 && d < 8 && los(P, e)) aimingAt = true;
+  }
+  if (level === 3 && state === 'play') {
+    const alive = aliveEnemies();
+    if (alive > 0) {
+      crossProgress = Math.min(100, crossProgress + (100 / CROSS_FULL_SEC) * (alive / 10) * s);
+      if (crossProgress >= 100) igniteCross();
+    }
   }
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').textContent = ''; }
   recoil *= .84; flash *= .78; shake *= .78;
@@ -1469,6 +1619,69 @@ function drawPrize(p) {
   g.restore();
 }
 
+function drawCross(t) {
+  const stage = crossBurning || crossProgress >= 100 ? 4
+    : crossProgress >= 75 ? 3
+    : crossProgress >= 50 ? 2
+    : crossProgress >= 25 ? 1
+    : 0;
+  g.fillStyle = 'rgba(0,0,0,0.38)';
+  g.beginPath(); g.ellipse(0, 8, 42, 10, 0, 0, 7); g.fill();
+  if (stage === 0) {
+    g.fillStyle = '#8a5a28';
+    g.save(); g.rotate(-0.35); g.fillRect(-28, -6, 46, 8); g.restore();
+    g.save(); g.rotate(0.42); g.fillRect(-18, 2, 40, 7); g.restore();
+    g.fillStyle = '#6a4018'; g.fillRect(-8, -4, 34, 7);
+    g.fillStyle = '#c4a06a'; g.fillRect(-22, -2, 10, 3); g.fillRect(6, 4, 12, 3);
+  } else {
+    g.fillStyle = '#7a4a20';
+    g.fillRect(-7, stage >= 1 ? -92 : -28, 14, stage >= 1 ? 100 : 36);
+    g.fillStyle = '#5a3414';
+    g.fillRect(-7, stage >= 1 ? -92 : -28, 4, stage >= 1 ? 100 : 36);
+    g.fillStyle = '#c4a06a';
+    g.fillRect(-2, stage >= 1 ? -88 : -24, 3, 18);
+    if (stage >= 2) {
+      g.fillStyle = '#8a5a28';
+      g.fillRect(-38, -68, 76, 12);
+      g.fillStyle = '#5a3414';
+      g.fillRect(-38, -68, 76, 3);
+      g.fillStyle = '#c4a06a';
+      g.fillRect(-30, -64, 16, 3);
+    }
+    if (stage >= 3 && !crossBurning) {
+      const flick = Math.sin(t / 60) * 3;
+      g.fillStyle = '#6a4018';
+      g.fillRect(-44, -62, 6, 22);
+      g.fillRect(38, -62, 6, 22);
+      g.fillStyle = '#ffb020';
+      g.beginPath(); g.moveTo(-46, -62); g.quadraticCurveTo(-41, -78 - flick, -38, -62); g.fill();
+      g.beginPath(); g.moveTo(36, -62); g.quadraticCurveTo(41, -78 + flick, 46, -62); g.fill();
+      g.fillStyle = 'rgba(255,180,60,0.55)';
+      for (let i = 0; i < 6; i++) {
+        const sx = Math.sin(t / 90 + i) * 18;
+        const sy = -50 - ((t / 18 + i * 13) % 36);
+        g.fillRect(sx, sy, 2, 2);
+      }
+    }
+  }
+  if (crossBurning || stage >= 4) {
+    const flick = Math.sin(t / 45) * 8 + Math.sin(t / 23) * 4;
+    g.fillStyle = 'rgba(255,90,20,0.35)';
+    g.beginPath(); g.ellipse(0, -48, 52, 70, 0, 0, 7); g.fill();
+    g.fillStyle = '#ff6a18';
+    g.beginPath();
+    g.moveTo(-28, 4);
+    g.quadraticCurveTo(-18, -70 - flick, 0, -118 - flick);
+    g.quadraticCurveTo(20, -68 - flick * 0.6, 30, 4);
+    g.closePath(); g.fill();
+    g.fillStyle = '#ffe27a';
+    g.beginPath();
+    g.moveTo(-12, 2);
+    g.quadraticCurveTo(-4, -62 - flick * 0.7, 2, -92 - flick);
+    g.quadraticCurveTo(10, -50, 14, 2);
+    g.closePath(); g.fill();
+  }
+}
 function drawProp(p, t) {
   const spr = propSpr[p.k];
   if (!spr) return;
@@ -1560,6 +1773,10 @@ function draw(t) {
     const p = projectSprite(pr.x, pr.y, dx, dy, px, py);
     sprites.push({ kind: 'prop', prop: pr, tx: p.tx, ty: p.ty });
   }
+  if (level === 3) {
+    const p = projectSprite(CROSS_X, CROSS_Y, dx, dy, px, py);
+    sprites.push({ kind: 'cross', tx: p.tx, ty: p.ty });
+  }
   sprites.filter(o => o.ty > .25).sort((a, b) => b.ty - a.ty).forEach(o => {
     const X = W / 2 * (1 + o.tx / o.ty), s = H / o.ty;
     const vis = [-.15, 0, .15].some(off => {
@@ -1571,6 +1788,7 @@ function draw(t) {
     g.save(); g.translate(X, fl); g.scale(sc, sc);
     if (o.kind === 'prize') drawPrize(o.prize);
     else if (o.kind === 'prop') drawProp(o.prop, t);
+    else if (o.kind === 'cross') { g.scale(2.15, 2.15); drawCross(t); }
     else if (!o.e.alive) (level === 2 ? drawTrooperDowned : drawDowned)(o.e);
     else (level === 2 ? drawTrooper : drawHood)(o.e);
     g.restore();
@@ -1631,6 +1849,12 @@ function draw(t) {
     mg.fillStyle = '#ff2d2d';
     mg.beginPath(); mg.arc(ex, ey, Math.max(1.6, scale * 0.36), 0, 7); mg.fill();
   }
+  if (level === 3) {
+    const cx = ox + CROSS_X * scale, cy = oy + CROSS_Y * scale;
+    mg.strokeStyle = crossBurning ? '#ff4a18' : '#f2b134';
+    mg.lineWidth = 2;
+    mg.beginPath(); mg.moveTo(cx, cy - 5); mg.lineTo(cx, cy + 5); mg.moveTo(cx - 4, cy - 2); mg.lineTo(cx + 4, cy - 2); mg.stroke();
+  }
   const pcx = ox + P.x * scale, pcy = oy + P.y * scale;
   mg.fillStyle = '#f2b134';
   mg.beginPath(); mg.arc(pcx, pcy, 3, 0, 7); mg.fill();
@@ -1682,7 +1906,9 @@ function clearEnemies() {
   for (const e of E) {
     if (!e.alive) continue;
     e.alive = 0; e.flash = 1; kills++;
-    score += takedownScore(3);
+    const pts = takedownScore(3);
+    score += pts;
+    takedownTotal += pts;
   }
   hud();
   if (kills >= E.length) finishLevel();
@@ -1691,6 +1917,7 @@ window.GW = {
   snapshot() {
     return {
       loaded, reserve, rel, state, paused, level, hp, kills, score,
+      highScore, newHighThisRun, crossProgress, crossBurning, challengeBonus, takedownTotal,
       px: P ? P.x : 0, py: P ? P.y : 0,
       enemy: LV().enemy,
       alive: E ? E.filter(e => e.alive).length : 0,
@@ -1708,7 +1935,9 @@ window.GW = {
       canvas: { w: W, h: H }
     };
   },
-  start, fire, reload, collectPrize, startLevel2, clearEnemies,
+  start, fire, reload, collectPrize, startLevel2, startLevel3, clearEnemies,
+  setCrossProgress(v) { crossProgress = Math.max(0, Math.min(100, +v || 0)); if (crossProgress >= 100) igniteCross(); hud(); },
+  finishLevel2() { if (level === 2 && state === 'play') { clearEnemies(); } },
   warp(x, y) { if (P) { P.x = x; P.y = y; } },
   face(a) { if (P) P.a = a; },
   enemies() { return E ? E.map(e => ({ x: e.x, y: e.y, alive: e.alive })) : []; },
