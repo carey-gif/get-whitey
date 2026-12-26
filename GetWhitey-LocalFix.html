@@ -100,9 +100,14 @@ button:active { background: var(--mu); color: var(--br); }
 }
 #sp {
   font-size: 16px; padding: 10px 18px; background: #3d4e18; min-width: 120px; min-height: 46px;
-  letter-spacing: 0.02em; touch-action: none;
+  letter-spacing: 0.02em; touch-action: none; user-select: none; -webkit-user-select: none;
 }
 #sp.held, #sp:active { background: var(--mu); color: var(--br); }
+#sp.active, #sp.held.active {
+  background: #f2d15a; color: #1a0e06; border-color: #fff4a8;
+  box-shadow: 0 0 0 3px #f2d15a, 0 0 18px rgba(242, 209, 90, 0.95);
+  letter-spacing: 0.01em;
+}
 #rl.need-reload {
   background: var(--mu); color: var(--br); border-color: var(--cr);
   animation: reloadPulse 0.7s ease-in-out infinite;
@@ -124,6 +129,7 @@ button:active { background: var(--mu); color: var(--br); }
   #msg { top: 98px; padding: 0 12px; font-size: 12px; }
   #fire { min-width: 108px; padding: 12px 16px; font-size: 18px; }
   #rl, #sp { min-width: 108px; padding: 8px 12px; font-size: 15px; min-height: 42px; }
+  #sp.active { font-size: 13px; padding: 8px 8px; }
   .hud-top {
     display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
     gap: 4px 6px; font-size: 12px; align-items: center;
@@ -192,6 +198,7 @@ button:active { background: var(--mu); color: var(--br); }
     grid-column: 3; grid-row: 2; align-self: center; gap: 6px;
   }
   #fire, #rl, #sp { min-width: 86px; min-height: 40px; padding: 6px 8px; font-size: 13px; border-width: 2px; }
+  #sp.active { font-size: 11px; padding: 6px 4px; min-width: 92px; }
   #fire { font-size: 15px; }
   .controls-hint { display: none; }
   #minimap { width: 64px; height: 64px; top: 6px; right: 6px; }
@@ -228,8 +235,8 @@ button:active { background: var(--mu); color: var(--br); }
     <div id="msg"></div>
     <div id="ov">
       <h1 class="ov-title">Get Whitey</h1>
-      <p>Dig it, brother. The Klan goons in the sheets took over the block. You're packing a 1974 Colt Python (.357 Magnum, 4-inch barrel) with six in the cylinder and six on you. Finish those first six and you gotta reload. A gold +12 crate is stashed in a far-side room — the minimap won't snitch, so hunt it down. Hold Sprint (or Shift) to dash through the rooms and hallways. Clear all ten jive turkeys, then split. Longer shots pay more.</p>
-      <p style="font-size:13px;opacity:0.85">Desktop: click the view to lock mouse • WASD move • Shift sprint • Space fire • R reload • Esc pause<br>Mobile: drag the circular pad to steer and move • Hold Sprint to dash • Reload tops off the cylinder • Fire shoots</p>
+      <p>Dig it, brother. The Klan goons in the sheets took over the block. You're packing a 1974 Colt Python (.357 Magnum, 4-inch barrel) with six in the cylinder and six on you. Finish those first six and you gotta reload. A gold +12 crate is stashed in a far-side room — the minimap won't snitch, so hunt it down. Tap Sprint to dash, or hold it (or Shift) while you move. Clear all ten jive turkeys, then split. Longer shots pay more.</p>
+      <p style="font-size:13px;opacity:0.85">Desktop: click the view to lock mouse • WASD move • Shift sprint • Space fire • R reload • Esc pause<br>Mobile: drag the circular pad to steer and move • Tap Sprint to dash, or hold it • Reload tops off the cylinder • Fire shoots</p>
       <button type="button" id="go">Start the Funk</button>
     </div>
     <div id="pause">
@@ -247,12 +254,12 @@ button:active { background: var(--mu); color: var(--br); }
       <div class="puck" id="puck"></div>
     </div>
     <div class="act">
-      <button type="button" id="sp" aria-label="Hold to sprint">Sprint</button>
+      <button type="button" id="sp" aria-label="Tap or hold to sprint" aria-pressed="false">Sprint</button>
       <button type="button" id="rl" aria-label="Reload cylinder from reserve ammo">Reload</button>
       <button type="button" id="fire">Fire!</button>
     </div>
   </div>
-  <div class="controls-hint">Drag the circle to follow a direction • Hold Sprint to dash • Reload after 6 shots • Fire shoots • WASD and Shift still work</div>
+  <div class="controls-hint">Drag the circle to follow a direction • Tap or hold Sprint to dash • Reload after 6 shots • Fire shoots • WASD and Shift still work</div>
 </div>
 <div id="debug" class="debug">Loading...</div>
 <script>
@@ -348,7 +355,8 @@ const BOOT_LEVEL = new URLSearchParams(location.search).get('level') === '2' ? 2
 let P, E, PROPS = [], loaded, reserve, hp, kills, score = 0, prize, state = 'menu', zb = [], shake = 0, flash = 0, recoil = 0, rel = 0, msgT = 0, last = 0, K = {}, paused = false, mouseLocked = false, aimingAt = false;
 let analog = { fwd: 0, turn: 0, active: false, pid: null };
 let runScoreBase = 0;
-let stamina = SPRINT_MAX, sprintHeld = false, sprinting = false, regenWait = 0, movingNow = false;
+let stamina = SPRINT_MAX, sprintHeld = false, sprintLatched = false, sprinting = false, regenWait = 0, movingNow = false;
+const SPRINT_TAP_MS = 280;
 let wallTex = { 1: {}, 2: {} };
 let propSpr = {};
 function LV() { return LEVELS[level]; }
@@ -622,7 +630,7 @@ function beginLevel(n, opts) {
   P = { x: st.x, y: st.y, a: st.a };
   E = LV().spawns.map(s => ({ x: s[0], y: s[1], alive: 1, cd: 1 + Math.random() * 2, ph: Math.random() * 6, flash: 0, aim: 0, muzzle: 0 }));
   loaded = CYLINDER; reserve = START_RESERVE; hp = 100; kills = 0; rel = 0; state = 'play'; paused = false;
-  stamina = SPRINT_MAX; sprinting = false; regenWait = 0;
+  stamina = SPRINT_MAX; sprinting = false; sprintHeld = false; sprintLatched = false; regenWait = 0;
   if (fresh && !keepScore) score = 0;
   if (!keepScore) runScoreBase = 0;
   else runScoreBase = score;
@@ -656,6 +664,19 @@ function hud() {
   }
   const rl = $('rl');
   if (rl) rl.classList.toggle('need-reload', state === 'play' && loaded <= 0 && reserve > 0 && rel <= 0);
+  syncSprintButton();
+}
+function sprintButtonActive() {
+  return state === 'play' && !paused && stamina > 0 && (sprintHeld || sprintLatched || sprinting);
+}
+function syncSprintButton() {
+  const btn = $('sp');
+  if (!btn) return;
+  const on = sprintButtonActive();
+  btn.classList.toggle('held', !!sprintHeld);
+  btn.classList.toggle('active', on);
+  btn.textContent = on ? 'SPRINTING' : 'Sprint';
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
 }
 function wall(x, y) { return MAP[y | 0]?.[x | 0] !== 0; }
 function los(a, b) {
@@ -1027,6 +1048,7 @@ function setupPad() {
   if (!pad) return;
   const onDown = (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (analog.pid !== null && analog.pid !== e.pointerId) return;
     e.preventDefault();
     analog.pid = e.pointerId;
     try { pad.setPointerCapture(e.pointerId); } catch (err) {}
@@ -1054,17 +1076,31 @@ function setupPad() {
 function setupSprintButton() {
   const btn = $('sp');
   if (!btn) return;
+  let pid = null;
+  let downAt = 0;
   const down = (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (pid !== null && pid !== e.pointerId) return;
     e.preventDefault();
+    pid = e.pointerId;
+    downAt = performance.now();
     sprintHeld = true;
-    btn.classList.add('held');
     try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+    syncSprintButton();
   };
   const up = (e) => {
+    if (pid === null || e.pointerId !== pid) return;
     e.preventDefault();
+    const heldFor = performance.now() - downAt;
+    const cancelled = e.type === 'pointercancel';
+    pid = null;
     sprintHeld = false;
-    btn.classList.remove('held');
+    try { if (btn.hasPointerCapture && btn.hasPointerCapture(e.pointerId)) btn.releasePointerCapture(e.pointerId); } catch (err) {}
+    if (!cancelled && heldFor <= SPRINT_TAP_MS && state === 'play' && !paused) {
+      if (sprintLatched) sprintLatched = false;
+      else if (stamina > 0) sprintLatched = true;
+    }
+    syncSprintButton();
   };
   btn.addEventListener('pointerdown', down);
   btn.addEventListener('pointerup', up);
@@ -1079,8 +1115,8 @@ function setupButtons() {
   if (go) go.onclick = start;
   $('fire').onclick = fire;
   $('rl').onclick = reload;
-  $('resume').onclick = () => { paused = false; $('pause').style.display = 'none'; syncMusic(); debug('Resumed'); };
-  $('btn-pause').onclick = () => { if (state === 'play') { paused = true; $('pause').style.display = 'flex'; syncMusic(); debug('Paused'); } };
+  $('resume').onclick = () => { paused = false; $('pause').style.display = 'none'; syncMusic(); syncSprintButton(); debug('Resumed'); };
+  $('btn-pause').onclick = () => { if (state === 'play') { paused = true; $('pause').style.display = 'flex'; syncMusic(); syncSprintButton(); debug('Paused'); } };
   $('btn-fs').onclick = () => {
     if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
     else document.exitFullscreen();
@@ -1134,15 +1170,21 @@ function step(dt) {
   const c = Math.cos(P.a), n = Math.sin(P.a);
   let fwd = (K.f ? 1 : 0) - (K.b ? 1 : 0) + analog.fwd;
   fwd = Math.max(-1, Math.min(1, fwd));
+  const sprintBtn = (sprintHeld || sprintLatched) && stamina > 0 && state === 'play' && !paused;
+  if (sprintBtn && Math.abs(fwd) < 0.08 && !K.sl && !K.sr) fwd = 1;
   mx += fwd * c; my += fwd * n;
   if (K.sl) { mx += n; my -= c; }
   if (K.sr) { mx -= n; my += c; }
   movingNow = Math.hypot(mx, my) > 0.05;
-  const wantSprint = (K.shift || sprintHeld) && movingNow && stamina > 0;
+  const wantSprint = stamina > 0 && ((K.shift && movingNow) || sprintBtn);
   if (wantSprint) {
     sprinting = true;
     stamina = Math.max(0, stamina - SPRINT_DRAIN * s);
     regenWait = SPRINT_DELAY;
+    if (stamina <= 0) {
+      sprintLatched = false;
+      sprinting = false;
+    }
   } else {
     sprinting = false;
     if (regenWait > 0) regenWait -= s;
@@ -1622,6 +1664,7 @@ addEventListener('keydown', e => {
     $('pause').style.display = paused ? 'flex' : 'none';
     if (document.pointerLockElement && paused) document.exitPointerLock();
     syncMusic();
+    syncSprintButton();
   }
   else if (KM[e.key]) { K[KM[e.key]] = 1; e.preventDefault(); }
 });
@@ -1660,7 +1703,7 @@ window.GW = {
       overlayText: $('ov').innerText,
       map0: MAP[1].join(''),
       mapW: MAPW, mapH: MAPH,
-      stamina, sprinting, sprintHeld,
+      stamina, sprinting, sprintHeld, sprintLatched,
       props: PROPS.length,
       canvas: { w: W, h: H }
     };
@@ -1670,7 +1713,7 @@ window.GW = {
   face(a) { if (P) P.a = a; },
   enemies() { return E ? E.map(e => ({ x: e.x, y: e.y, alive: e.alive })) : []; },
   props() { return PROPS.map(p => ({ x: p.x, y: p.y, k: p.k })); },
-  setSprint(v) { sprintHeld = !!v; K.shift = v ? 1 : 0; }
+  setSprint(v) { sprintHeld = !!v; sprintLatched = !!v; K.shift = v ? 1 : 0; syncSprintButton(); }
 };
 debug('Ready. Click Start the Funk.');
 </script>
