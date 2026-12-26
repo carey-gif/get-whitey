@@ -25,6 +25,12 @@ html, body {
 }
 h1 { margin: 0 0 6px; font-size: clamp(28px, 7vw, 52px); line-height: 1; color: var(--mu); text-shadow: 3px 3px 0 var(--or), 6px 6px 0 var(--br); text-align: center; }
 .hud-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 14px; color: var(--mu); flex-wrap: wrap; }
+.hud-stat { white-space: nowrap; }
+.lvl-badge {
+  flex: 0 0 auto; color: var(--cr); background: #2a1608; border: 2px solid var(--mu);
+  border-radius: 6px; padding: 4px 8px; letter-spacing: 0.04em; line-height: 1.1;
+}
+.lvl-badge.l2 { background: #1a222c; border-color: #9eb0c4; color: #e8eef4; }
 .bar-wrap { flex: 1; max-width: 160px; min-width: 88px; }
 .bar-label { font-size: 12px; margin-bottom: 2px; }
 .bar { height: 14px; background: #2a1608; border: 2px solid var(--or); border-radius: 4px; overflow: hidden; }
@@ -32,7 +38,7 @@ h1 { margin: 0 0 6px; font-size: clamp(28px, 7vw, 52px); line-height: 1; color: 
 .bar-fill.ammo { background: linear-gradient(90deg, #4a5a1a, #8a9a34); }
 #wrap { position: relative; flex: 1 1 auto; border: 5px solid var(--or); border-radius: 8px; background: #000; overflow: hidden; min-height: 96px; }
 canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; cursor: crosshair; }
-#msg { position: absolute; left: 0; right: 0; top: 12px; text-align: center; font-size: clamp(14px, 3.5vw, 22px); color: var(--mu); text-shadow: 2px 2px 0 #000; padding: 0 12px; pointer-events: none; z-index: 5; }
+#msg { position: absolute; left: 0; right: 0; top: 12px; text-align: center; font-size: clamp(13px, 3.2vw, 20px); color: var(--mu); text-shadow: 2px 2px 0 #000; padding: 0 132px 0 12px; pointer-events: none; z-index: 5; }
 #minimap { position: absolute; top: 10px; right: 10px; width: 120px; height: 120px; background: rgba(0,0,0,0.65); border: 2px solid var(--mu); border-radius: 4px; image-rendering: pixelated; z-index: 4; }
 #ov, #pause {
   position: fixed; inset: 0; background: rgba(26,14,6,0.96);
@@ -108,10 +114,15 @@ button:active { background: var(--mu); color: var(--br); }
   .pad .arr.u { margin-left: -12px; } .pad .arr.d { margin-left: -12px; }
   .pad .arr.l, .pad .arr.r { margin-top: -12px; }
   #minimap { width: 90px; height: 90px; }
+  #msg { padding-right: 100px; }
   #fire { min-width: 108px; padding: 16px 18px; }
   #rl { min-width: 108px; padding: 12px 14px; font-size: 15px; }
-  .hud-top { gap: 6px; font-size: 12px; }
-  .bar-wrap { max-width: 108px; min-width: 72px; }
+  .hud-top {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4px 8px; font-size: 12px; align-items: center;
+  }
+  .lvl-badge { grid-row: 1 / span 2; padding: 3px 6px; font-size: 12px; }
+  .bar-wrap { max-width: none; min-width: 0; }
   .topbar { flex-wrap: nowrap; gap: 6px; }
   .topbar button { padding: 8px 6px; font-size: 12px; min-height: 44px; flex: 1 1 0; white-space: nowrap; }
 }
@@ -142,10 +153,11 @@ button:active { background: var(--mu); color: var(--br); }
   </div>
   <h1>Get Whitey</h1>
   <div class="hud-top">
+    <div class="lvl-badge" id="lv">LVL 1</div>
     <div class="bar-wrap"><div class="bar-label">HP <span id="hp-text">100</span></div><div class="bar"><div class="bar-fill" id="hp-bar" style="width:100%"></div></div></div>
     <div class="bar-wrap"><div class="bar-label">Slugs <b id="ammo-text">6 / 6</b></div><div class="bar"><div class="bar-fill ammo" id="ammo-bar" style="width:100%"></div></div></div>
-    <div>Score <b id="sc">0</b></div>
-    <div>Downed <b id="kl">0</b>/10</div>
+    <div class="hud-stat">Score <b id="sc">0</b></div>
+    <div class="hud-stat">Downed <b id="kl">0</b>/10</div>
   </div>
   <div id="wrap">
     <canvas id="c" width="480" height="300"></canvas>
@@ -188,20 +200,51 @@ window.onerror = function(msg, url, line) {
 const debug = (t) => { const d = document.getElementById('debug'); if (d) d.textContent = t; };
 debug('Script started');
 
-const MAP = ["1111111111111111","1000000000000001","1011101111011101","1010000001000101","1010111001010101","1000100000010001","1110101111010111","1000000100000001","1011110101111101","1000010000100001","1010010111100101","1010000100000101","1011111101111101","1000000000000001","1000000000000001","1111111111111111"].map(r => [...r].map(Number));
+function parseMap(rows) { return rows.map(r => [...r].map(Number)); }
+const LEVELS = {
+  1: {
+    map: parseMap(["1111111111111111","1000000000000001","1011101111011101","1010000001000101","1010111001010101","1000100000010001","1110101111010111","1000000100000001","1011110101111101","1000010000100001","1010010111100101","1010000100000101","1011111101111101","1000000000000001","1000000000000001","1111111111111111"]),
+    spawns: [[13.5,1.5],[7.5,1.5],[5.5,3.5],[11.5,3.5],[13.5,5.5],[9.5,7.5],[3.5,9.5],[13.5,9.5],[5.5,11.5],[14.5,13.5]],
+    start: { x: 1.5, y: 13.5, a: -Math.PI / 2 },
+    enemy: 'hood',
+    speed: 0.95, cd: 1.3, cdJitter: 0.4, hitFar: 0.38, hitClose: 0.92,
+    sky0: '#2a1408', sky1: '#8a4a1a', fl0: '#1a0e06', fl1: '#4a2812',
+    wallOdd: [210, 90, 30], wallEven: [120, 140, 50],
+    mmWall: '#e8641b', mmBg: '#1a0e06',
+    startMsg: "Six in the wheel, six on you. Hunt that far crate, brother!",
+    deathMsg: "The Klan got the drop on ya. Shake it off, brother, and get back out there!"
+  },
+  2: {
+    map: parseMap(["1111111111111111","1000000001000001","1011111101011101","1010000101000101","1010110101110101","1000100000000101","1110111110111101","1000000010000001","1011111010111101","1000001000000001","1011101011110101","1010001000010101","1010111111010101","1000100001000001","1000000000000001","1111111111111111"]),
+    spawns: [[1.5,1.5],[6.5,1.5],[12.5,1.5],[3.5,3.5],[11.5,3.5],[5.5,5.5],[7.5,7.5],[1.5,9.5],[12.5,9.5],[6.5,13.5]],
+    start: { x: 14.5, y: 13.5, a: Math.PI },
+    enemy: 'trooper',
+    speed: 1.16, cd: 1.08, cdJitter: 0.32, hitFar: 0.44, hitClose: 0.9,
+    sky0: '#0b1018', sky1: '#243044', fl0: '#0a0d12', fl1: '#2a3340',
+    wallOdd: [108, 120, 136], wallEven: [70, 82, 98],
+    mmWall: '#8aa0b8', mmBg: '#0c1016',
+    startMsg: "Troopers ahead. Hunt the far crate!",
+    deathMsg: "Those troopers got the drop on ya. Shake it off and hit the fortress again!"
+  }
+};
+let level = 1;
+let MAP = LEVELS[1].map;
 const cv = document.getElementById('c'), g = cv.getContext('2d');
 const mm = document.getElementById('minimap'), mg = mm.getContext('2d');
 const W = 480, H = 300;
 const $ = id => document.getElementById(id);
-const SP = [[13.5,1.5],[7.5,1.5],[5.5,3.5],[11.5,3.5],[13.5,5.5],[9.5,7.5],[3.5,9.5],[13.5,9.5],[5.5,11.5],[14.5,13.5]];
 const HIT = ["Dig it, sucka!","Right on, brother!","Jive turkey down!","Can ya dig it?!","Sock it to 'em!","That sheet's gettin' laundered, baby!","Solid! Keep on truckin'!","Outta sight!","Foxy! That's one less honky hood!"];
+const HIT2 = ["Trooper down!","Right on, brother!","Can ya dig it?!","Sock it to 'em!","Solid! Keep on truckin'!","Outta sight!","That's one less bunker bully!","Fortress funk, baby!"];
 const HURT = ["Ow! Watch the 'fro, man!","Don't be messin' with my threads, turkey!","Aw, that's cold, brother!","Jive sucka got me!"];
 const CYLINDER = 6;
 const START_RESERVE = 6;
 const PRIZE_ROUNDS = 12;
 const RELOAD_MS = 900;
-let P, E, loaded, reserve, hp, kills, score, prize, state = 'menu', zb = [], shake = 0, flash = 0, recoil = 0, rel = 0, msgT = 0, last = 0, K = {}, paused = false, mouseLocked = false, aimingAt = false;
+const BOOT_LEVEL = new URLSearchParams(location.search).get('level') === '2' ? 2 : 1;
+let P, E, loaded, reserve, hp, kills, score = 0, prize, state = 'menu', zb = [], shake = 0, flash = 0, recoil = 0, rel = 0, msgT = 0, last = 0, K = {}, paused = false, mouseLocked = false, aimingAt = false;
 let analog = { fwd: 0, turn: 0, active: false, pid: null };
+let runScoreBase = 0;
+function LV() { return LEVELS[level]; }
 
 function say(t, d = 2200) { $('msg').textContent = t; msgT = d; }
 function openTiles() {
@@ -244,15 +287,26 @@ function spawnPrize(fromX, fromY) {
   const pick = (picks.length ? picks : pool)[Math.random() * (picks.length ? picks.length : pool.length) | 0];
   prize = { x: pick[0], y: pick[1], bob: Math.random() * 6, alive: 1, path: far };
 }
-function reset() {
-  P = { x: 1.5, y: 13.5, a: -Math.PI / 2 };
-  E = SP.map(s => ({ x: s[0], y: s[1], alive: 1, cd: 1 + Math.random() * 2, ph: Math.random() * 6, flash: 0 }));
-  loaded = CYLINDER; reserve = START_RESERVE; hp = 100; kills = 0; score = 0; rel = 0; state = 'play'; paused = false;
+function beginLevel(n, opts) {
+  const fresh = !opts || opts.fresh !== false;
+  const keepScore = opts && opts.keepScore;
+  level = n;
+  MAP = LV().map;
+  const st = LV().start;
+  P = { x: st.x, y: st.y, a: st.a };
+  E = LV().spawns.map(s => ({ x: s[0], y: s[1], alive: 1, cd: 1 + Math.random() * 2, ph: Math.random() * 6, flash: 0, aim: 0, muzzle: 0 }));
+  loaded = CYLINDER; reserve = START_RESERVE; hp = 100; kills = 0; rel = 0; state = 'play'; paused = false;
+  if (fresh && !keepScore) score = 0;
+  if (!keepScore) runScoreBase = 0;
+  else runScoreBase = score;
   prize = null;
   spawnPrize(P.x, P.y);
-  say("Six in the wheel, six on you. Hunt that far crate, brother!", 2800);
+  say(LV().startMsg, 2800);
   hud();
-  debug('Game started');
+  debug('Level ' + level + ' started');
+}
+function reset() {
+  beginLevel(1, { fresh: true });
 }
 function hud() {
   $('hp-text').textContent = Math.max(0, Math.round(hp));
@@ -261,6 +315,11 @@ function hud() {
   $('ammo-bar').style.width = Math.min(100, loaded / CYLINDER * 100) + '%';
   $('kl').textContent = kills;
   $('sc').textContent = score;
+  const lv = $('lv');
+  if (lv) {
+    lv.textContent = 'LVL ' + level;
+    lv.classList.toggle('l2', level === 2);
+  }
   const rl = $('rl');
   if (rl) rl.classList.toggle('need-reload', state === 'play' && loaded <= 0 && reserve > 0 && rel <= 0);
 }
@@ -515,12 +574,9 @@ function fire() {
     score += pts;
     hud();
     const tag = bd >= 5.5 ? ' LONG RANGE' : '';
-    say('+' + pts + tag + '  ' + HIT[Math.random() * HIT.length | 0], 2400);
-    if (kills === E.length) {
-      state = 'win';
-      syncMusic();
-      setTimeout(() => over("Mission accomplished, brother! Right on! The man ain't gettin' down no more. Can ya dig it?", "Run It Back"), 1000);
-    }
+    const lines = level === 2 ? HIT2 : HIT;
+    say('+' + pts + tag + '  ' + lines[Math.random() * lines.length | 0], 2400);
+    if (kills === E.length) finishLevel();
   }
   if (loaded === 0 && state === 'play') {
     say(reserve > 0 ? "EMPTY — RELOAD!" : "Cylinder's dry! Find that gold crate on the far side!", 2400);
@@ -538,16 +594,52 @@ function reload() {
   hud();
   debug('Reloading...');
 }
-function over(t, b) {
-  $('ov').innerHTML = '<h1 class="ov-title">' + (state === 'win' ? 'Right On!' : 'You Got Burned') + '</h1><p>' + t + '</p><p>Score <b>' + score + '</b> • Downed <b>' + kills + '</b>/10</p><button type="button" id="go">' + b + '</button>';
+function finishLevel() {
+  if (level === 1) {
+    state = 'levelclear';
+    syncMusic();
+    setTimeout(() => showLevelClear(), 1000);
+  } else {
+    state = 'win';
+    syncMusic();
+    setTimeout(() => over("Mission accomplished, brother! Right on! The fortress is clear and the man ain't gettin' down no more. Can ya dig it?", "Play Again"), 1000);
+  }
+}
+function showLevelClear() {
+  $('ov').innerHTML = '<h1 class="ov-title">Level 1 Clear!</h1><p>The block is clean, brother. Next stop: the fortress, packed with black-uniform troopers. Score carries over, HP and slugs get topped off, and a fresh +12 crate is hidin\' on the far side.</p><p>Score so far <b>' + score + '</b> • Downed <b>' + kills + '</b>/10</p><button type="button" id="go">Start Level 2</button>';
   $('ov').style.display = 'flex';
   const go = $('go');
-  if (go) go.onclick = start;
+  if (go) go.onclick = startLevel2;
+}
+function over(t, b) {
+  $('ov').innerHTML = '<h1 class="ov-title">' + (state === 'win' ? 'Right On!' : 'You Got Burned') + '</h1><p>' + t + '</p><p>Score <b>' + score + '</b> • Downed <b>' + kills + '</b>/10 • LVL ' + level + '</p><button type="button" id="go">' + b + '</button>';
+  $('ov').style.display = 'flex';
+  const go = $('go');
+  if (go) go.onclick = state === 'win' ? start : retryLevel;
+}
+function startLevel2() {
+  $('ov').style.display = 'none';
+  $('pause').style.display = 'none';
+  beginLevel(2, { fresh: false, keepScore: true });
+  unlockAudio();
+  syncMusic();
+  if (document.pointerLockElement) document.exitPointerLock();
+  debug('Started Level 2');
+}
+function retryLevel() {
+  $('ov').style.display = 'none';
+  $('pause').style.display = 'none';
+  score = runScoreBase;
+  beginLevel(level, { fresh: false, keepScore: true });
+  unlockAudio();
+  if (document.pointerLockElement) document.exitPointerLock();
+  debug('Retry Level ' + level);
 }
 function start() {
   $('ov').style.display = 'none';
   $('pause').style.display = 'none';
-  reset();
+  if (BOOT_LEVEL === 2) beginLevel(2, { fresh: true });
+  else reset();
   unlockAudio();
   if (document.pointerLockElement) document.exitPointerLock();
   debug('Started');
@@ -706,25 +798,28 @@ function step(dt) {
   aimingAt = false;
   for (const e of E) {
     if (e.flash > 0) e.flash = Math.max(0, e.flash - dt / 220);
+    if (e.muzzle > 0) e.muzzle = Math.max(0, e.muzzle - dt / 160);
     if (!e.alive) continue;
     const dx = P.x - e.x, dy = P.y - e.y, d = Math.hypot(dx, dy);
-    e.ph += s * 6;
+    e.ph += s * (level === 2 ? 7.2 : 6);
     const see = d < 9 && los(e, P);
     if (see && d > 1.15) {
-      const sp = .95 * s, ex = e.x + dx / d * sp, ey = e.y + dy / d * sp;
+      const sp = LV().speed * s, ex = e.x + dx / d * sp, ey = e.y + dy / d * sp;
       if (!wall(ex, e.y)) e.x = ex;
       if (!wall(e.x, ey)) e.y = ey;
     }
     e.cd -= s;
+    e.aim = see && d < 7 && e.cd < 0.38 ? 1 : 0;
     if (see && e.cd <= 0 && d < 7) {
-      e.cd = 1.3 + Math.random() * 0.4;
-      if (Math.random() < (d < 1.6 ? .92 : .38)) {
+      e.cd = LV().cd + Math.random() * LV().cdJitter;
+      e.muzzle = 1;
+      if (Math.random() < (d < 1.6 ? LV().hitClose : LV().hitFar)) {
         hp -= d < 1.6 ? 11 : 7; shake = 7; hud(); snd(5, .12, .35);
         say(HURT[Math.random() * HURT.length | 0]);
         if (hp <= 0) {
           state = 'dead';
           syncMusic();
-          setTimeout(() => over("The Klan got the drop on ya. Shake it off, brother, and get back out there!", "Try Again"), 600);
+          setTimeout(() => over(LV().deathMsg, "Try Again"), 600);
         }
       }
     }
@@ -804,6 +899,125 @@ function drawDowned(e) {
   }
 }
 
+function drawTrooper(e) {
+  const bob = Math.sin(e.ph) * 2.8;
+  const sway = Math.sin(e.ph * 0.5) * 1.3;
+  const step = Math.sin(e.ph);
+  const aim = e.aim || e.muzzle > 0.05;
+  g.fillStyle = 'rgba(0,0,0,0.42)';
+  g.beginPath(); g.ellipse(sway * 0.3, 5, 26, 7, 0, 0, 7); g.fill();
+  g.save();
+  g.translate(sway, bob);
+  g.fillStyle = '#141418';
+  g.fillRect(-16, -8 + step * 1.4, 11, 12);
+  g.fillRect(5, -8 - step * 1.4, 11, 12);
+  g.fillStyle = '#0b0b0e';
+  g.fillRect(-17, 1 + step * 1.4, 13, 5);
+  g.fillRect(4, 1 - step * 1.4, 13, 5);
+  g.fillStyle = '#1c1c22';
+  g.fillRect(-16, -48, 32, 42);
+  g.fillStyle = '#2c2c36';
+  g.fillRect(-16, -48, 9, 42);
+  g.fillStyle = '#101014';
+  g.fillRect(9, -48, 7, 42);
+  g.fillStyle = '#4a3424';
+  g.beginPath();
+  g.moveTo(-15, -46); g.lineTo(-10, -46); g.lineTo(8, -20); g.lineTo(3, -20);
+  g.closePath(); g.fill();
+  g.fillStyle = '#3a2a1c';
+  g.fillRect(-17, -18, 34, 5);
+  g.fillStyle = '#d4c094';
+  g.fillRect(-3, -18, 6, 5);
+  g.fillStyle = '#1a1a20';
+  g.fillRect(-8, -54, 16, 8);
+  g.fillStyle = '#e2c2a4';
+  g.beginPath(); g.ellipse(0, -64, 11, 12, 0, 0, 7); g.fill();
+  g.fillStyle = '#c9a888';
+  g.beginPath(); g.ellipse(4, -63, 6, 10, 0, 0, 7); g.fill();
+  g.fillStyle = '#1a120c';
+  g.fillRect(-6, -66, 3, 2);
+  g.fillRect(3, -66, 3, 2);
+  g.fillStyle = '#8a5a48';
+  g.fillRect(-3, -58, 6, 2);
+  g.fillStyle = '#121218';
+  g.beginPath();
+  g.moveTo(-15, -72);
+  g.lineTo(15, -72);
+  g.lineTo(18, -78);
+  g.lineTo(11, -80);
+  g.lineTo(8, -92);
+  g.lineTo(-8, -92);
+  g.lineTo(-11, -80);
+  g.lineTo(-18, -78);
+  g.closePath(); g.fill();
+  g.fillStyle = '#0a0a0e';
+  g.fillRect(-17, -74, 34, 4);
+  g.fillStyle = '#d8dee8';
+  g.fillRect(-13, -82, 26, 2);
+  g.fillStyle = '#eef2f8';
+  g.fillRect(-3, -88, 6, 3);
+  g.fillStyle = '#1c1c22';
+  if (aim) {
+    g.fillRect(11, -52, 8, 18);
+    g.fillRect(15, -66, 7, 18);
+    g.fillStyle = '#2a2e36';
+    g.fillRect(17, -84, 5, 20);
+    g.fillStyle = '#3a2a1c';
+    g.fillRect(14, -68, 9, 5);
+  } else {
+    g.fillRect(-26, -46, 12, 9);
+    g.fillRect(14, -46, 12, 9);
+    g.fillStyle = '#2a2e36';
+    g.fillRect(22, -44, 16, 5);
+    g.fillStyle = '#3a2a1c';
+    g.fillRect(20, -46, 6, 8);
+  }
+  g.fillStyle = '#d01818';
+  g.fillRect(-26, -42, 11, 9);
+  g.fillStyle = '#f4dede';
+  g.fillRect(-23, -40, 5, 5);
+  if (e.muzzle > 0.05) {
+    g.fillStyle = 'rgba(255,230,120,' + (0.55 + e.muzzle * 0.4) + ')';
+    g.beginPath();
+    const mx = aim ? 19 : 38, my = aim ? -88 : -42;
+    g.moveTo(mx, my);
+    g.lineTo(mx + 10, my - 6);
+    g.lineTo(mx + 16, my);
+    g.lineTo(mx + 10, my + 6);
+    g.closePath(); g.fill();
+    g.fillStyle = '#fff6c8';
+    g.fillRect(mx + 2, my - 2, 6, 4);
+  }
+  if (e.flash > 0.05) {
+    g.fillStyle = 'rgba(255,240,180,' + (e.flash * 0.7) + ')';
+    g.fillRect(-28, -90, 62, 98);
+  }
+  g.restore();
+}
+
+function drawTrooperDowned(e) {
+  g.fillStyle = 'rgba(0,0,0,0.34)';
+  g.beginPath(); g.ellipse(0, 2, 34, 8, 0, 0, 7); g.fill();
+  g.fillStyle = '#16161c';
+  g.beginPath(); g.ellipse(-2, -6, 32, 9, -0.12, 0, 7); g.fill();
+  g.fillStyle = '#0c0c10';
+  g.beginPath(); g.ellipse(18, -4, 12, 5, 0.2, 0, 7); g.fill();
+  g.fillStyle = '#e2c2a4';
+  g.beginPath(); g.ellipse(-20, -8, 8, 6, -0.2, 0, 7); g.fill();
+  g.fillStyle = '#121218';
+  g.beginPath(); g.ellipse(-28, -10, 9, 4, -0.3, 0, 7); g.fill();
+  g.fillStyle = '#d8dee8';
+  g.fillRect(-32, -11, 8, 1.5);
+  g.fillStyle = '#c81c1c';
+  g.fillRect(-8, -10, 8, 5);
+  g.fillStyle = '#3a2a1c';
+  g.fillRect(4, -8, 10, 3);
+  if (e.flash > 0.05) {
+    g.fillStyle = 'rgba(255,230,140,' + (e.flash * 0.75) + ')';
+    g.beginPath(); g.ellipse(0, -6, 36, 14, 0, 0, 7); g.fill();
+  }
+}
+
 function drawPrize(p) {
   const bob = Math.sin(p.bob) * 7;
   const pulse = 0.55 + Math.sin(p.bob * 3.2) * 0.28;
@@ -847,11 +1061,12 @@ function projectSprite(x, y, dx, dy, px, py) {
 function draw(t) {
   g.save();
   if (shake > .3) g.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+  const pal = LV();
   let gr = g.createLinearGradient(0, 0, 0, H / 2);
-  gr.addColorStop(0, '#2a1408'); gr.addColorStop(1, '#8a4a1a');
+  gr.addColorStop(0, pal.sky0); gr.addColorStop(1, pal.sky1);
   g.fillStyle = gr; g.fillRect(0, 0, W, H / 2);
   gr = g.createLinearGradient(0, H / 2, 0, H);
-  gr.addColorStop(0, '#1a0e06'); gr.addColorStop(1, '#4a2812');
+  gr.addColorStop(0, pal.fl0); gr.addColorStop(1, pal.fl1);
   g.fillStyle = gr; g.fillRect(0, H / 2, W, H / 2);
   const dx = Math.cos(P.a), dy = Math.sin(P.a), px = -dy * .66, py = dx * .66;
   for (let x = 0; x < W; x++) {
@@ -868,11 +1083,11 @@ function draw(t) {
     const d = Math.max(.05, side ? sy2 - ddy : sd - ddx);
     zb[x] = d;
     const h = H / d, sh = Math.max(.22, 1 - d / 14) * (side ? .72 : 1), odd = (mx + my) % 2;
-    const base = odd ? [210, 90, 30] : [120, 140, 50];
+    const base = odd ? pal.wallOdd : pal.wallEven;
     g.fillStyle = `rgb(${base[0] * sh | 0},${base[1] * sh | 0},${base[2] * sh | 0})`;
     g.fillRect(x, (H - h) / 2, 1, h);
     if (h > 40 && side === 0) {
-      g.fillStyle = `rgba(0,0,0,${0.15 * sh})`;
+      g.fillStyle = level === 2 ? `rgba(210,220,235,${0.12 * sh})` : `rgba(0,0,0,${0.15 * sh})`;
       const off = ((mx * 7 + my * 3) % 12);
       g.fillRect(x, (H - h) / 2 + (h * 0.25 + off) % h, 1, 2);
     }
@@ -895,8 +1110,8 @@ function draw(t) {
     const fl = H / 2 + s / 2, sc = s / 110;
     g.save(); g.translate(X, fl); g.scale(sc, sc);
     if (o.kind === 'prize') drawPrize(o.prize);
-    else if (!o.e.alive) drawDowned(o.e);
-    else drawHood(o.e);
+    else if (!o.e.alive) (level === 2 ? drawTrooperDowned : drawDowned)(o.e);
+    else (level === 2 ? drawTrooper : drawHood)(o.e);
     g.restore();
   });
   g.restore();
@@ -938,10 +1153,10 @@ function draw(t) {
     g.fillRect(0, 0, W, H);
   }
   mg.clearRect(0, 0, 120, 120);
-  mg.fillStyle = '#1a0e06'; mg.fillRect(0, 0, 120, 120);
+  mg.fillStyle = pal.mmBg; mg.fillRect(0, 0, 120, 120);
   const scale = 6.5, ox = 60 - P.x * scale, oy = 60 - P.y * scale;
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (MAP[y][x]) {
-    mg.fillStyle = '#e8641b';
+    mg.fillStyle = pal.mmWall;
     mg.fillRect(ox + x * scale, oy + y * scale, scale - 0.5, scale - 0.5);
   }
   for (const e of E) if (e.alive) {
@@ -962,7 +1177,10 @@ function loop(t) {
   if (state === 'play') step(dt);
   else {
     recoil *= .9; flash *= .8; shake *= .8;
-    if (E) for (const e of E) if (e.flash > 0) e.flash = Math.max(0, e.flash - dt / 220);
+    if (E) for (const e of E) {
+      if (e.flash > 0) e.flash = Math.max(0, e.flash - dt / 220);
+      if (e.muzzle > 0) e.muzzle = Math.max(0, e.muzzle - dt / 160);
+    }
   }
   draw(t);
   requestAnimationFrame(loop);
@@ -987,19 +1205,37 @@ addEventListener('mousemove', e => {
   if (mouseLocked && state === 'play' && !paused) P.a += e.movementX * 0.0024;
 });
 addEventListener('contextmenu', e => e.preventDefault());
+function clearEnemies() {
+  if (state !== 'play' || !E) return;
+  for (const e of E) {
+    if (!e.alive) continue;
+    e.alive = 0; e.flash = 1; kills++;
+    score += takedownScore(3);
+  }
+  hud();
+  if (kills >= E.length) finishLevel();
+}
 window.GW = {
   snapshot() {
     return {
-      loaded, reserve, rel, state, paused,
+      loaded, reserve, rel, state, paused, level, hp, kills, score,
       px: P ? P.x : 0, py: P ? P.y : 0,
+      enemy: LV().enemy,
+      alive: E ? E.filter(e => e.alive).length : 0,
       prize: prize ? { x: prize.x, y: prize.y, alive: prize.alive, path: prize.path || 0 } : null,
       msg: $('msg').textContent,
       hud: $('ammo-text').textContent,
-      bar: $('ammo-bar').style.width
+      lvl: $('lv') ? $('lv').textContent : '',
+      bar: $('ammo-bar').style.width,
+      overlay: $('ov').style.display,
+      overlayText: $('ov').innerText,
+      map0: MAP[1].join('')
     };
   },
-  start, fire, reload, collectPrize,
-  warp(x, y) { if (P) { P.x = x; P.y = y; } }
+  start, fire, reload, collectPrize, startLevel2, clearEnemies,
+  warp(x, y) { if (P) { P.x = x; P.y = y; } },
+  face(a) { if (P) P.a = a; },
+  enemies() { return E ? E.map(e => ({ x: e.x, y: e.y, alive: e.alive })) : []; }
 };
 debug('Ready. Click Start the Funk.');
 </script>
