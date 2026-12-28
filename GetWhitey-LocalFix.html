@@ -1129,43 +1129,129 @@ function los(a, b) {
   }
   return true;
 }
-let ac, master, musicGain, sfxGain;
+let ac, master, limiter, musicGain, musicShelf, musicComp, sfxGain;
 let musicOn = true, musicClock = null, nextNoteTime = 0, musicStep = 0, audioUnlocked = false;
-const BPM = 110;
-const STEPS = 64;
-const BASS = [
-  28,0,28,31, 0,33,0,35, 28,0,38,0, 35,33,31,28,
-  28,0,35,0, 33,31,28,0, 40,0,38,35, 0,33,31,28,
-  28,0,28,31, 0,33,35,0, 28,31,0,33, 35,0,38,35,
-  28,0,40,38, 35,0,33,31, 28,0,35,0, 33,31,28,26
-];
-const KICK = [0,3,6,8,11,14, 16,19,22,24,27,30, 32,35,38,40,43,46, 48,51,54,56,59,62];
-const SNARE = [4,12, 20,28, 36,44, 52,60];
-const CLAV = {
-  2:[52,55,59,62], 7:[52,55,59,62], 10:[50,53,57,60], 15:[52,55,59,62],
-  18:[52,55,59,62], 23:[55,59,62,66], 26:[50,53,57,60], 31:[52,55,59,62],
-  34:[52,55,59,62], 39:[52,55,59,62], 42:[57,60,64,67], 47:[52,55,59,62],
-  50:[52,55,59,62], 55:[55,59,62,66], 58:[50,53,57,60], 63:[52,55,59,62]
-};
-const BRASS = { 16:[52,55,59], 30:[50,53,57], 32:[52,55,59,62], 46:[55,59,62], 48:[52,55,59], 62:[50,53,57,60] };
+const BPM = 106;
+const STEPS = 128;
+const SWING = 0.17;
+const BASS = Array.from({ length: STEPS }, () => null);
+const KICK = new Uint8Array(STEPS);
+const SNARE = new Uint8Array(STEPS);
+const HAT = new Uint8Array(STEPS);
+const CLAV = Array.from({ length: STEPS }, () => null);
+const BRASS = Array.from({ length: STEPS }, () => null);
+const COWBELL = new Uint8Array(STEPS);
+const CONGA = new Uint8Array(STEPS);
+const SHAKER = new Uint8Array(STEPS);
+const E79 = [52, 56, 59, 62];
+const EM9 = [52, 55, 59, 62, 66];
+const HORNS = [64, 68, 71, 74];
+const HORNS2 = [67, 71, 74, 77];
+function put(arr, bar, steps, val) {
+  for (let i = 0; i < steps.length; i++) arr[bar * 16 + steps[i]] = val;
+}
+function bassHit(step, n, d, k) { BASS[step] = { n: n, d: d, k: k || 0 }; }
+function clavHit(step, notes) { CLAV[step] = notes; }
+function hornHit(step, notes) { BRASS[step] = notes; }
+(function writeFunkChart() {
+  bassHit(0, 28, 5, 3); bassHit(5, 28, 1, 1); bassHit(6, 31, 2, 0); bassHit(8, 40, 1, 2);
+  bassHit(10, 38, 1, 0); bassHit(12, 35, 1, 0); bassHit(13, 33, 1, 0); bassHit(14, 31, 1, 0); bassHit(15, 27, 1, 0);
+  bassHit(16, 28, 4, 3); bassHit(20, 31, 1, 0); bassHit(21, 28, 1, 1); bassHit(22, 33, 2, 0); bassHit(24, 35, 1, 0);
+  bassHit(25, 40, 1, 2); bassHit(27, 38, 1, 0); bassHit(28, 35, 1, 0); bassHit(29, 33, 1, 0); bassHit(30, 31, 1, 0); bassHit(31, 27, 1, 0);
+  bassHit(32, 28, 3, 3); bassHit(35, 28, 1, 1); bassHit(36, 40, 1, 2); bassHit(38, 31, 1, 0); bassHit(39, 33, 1, 0);
+  bassHit(40, 35, 2, 0); bassHit(42, 38, 1, 0); bassHit(43, 35, 1, 1); bassHit(44, 33, 1, 0); bassHit(46, 31, 1, 0); bassHit(47, 27, 1, 0);
+  bassHit(48, 28, 4, 3); bassHit(52, 31, 1, 0); bassHit(53, 33, 1, 0); bassHit(54, 35, 1, 0); bassHit(56, 38, 1, 0);
+  bassHit(57, 36, 1, 0); bassHit(58, 35, 1, 0); bassHit(59, 33, 1, 0); bassHit(60, 35, 1, 0); bassHit(61, 36, 1, 0); bassHit(62, 37, 1, 0); bassHit(63, 39, 1, 0);
+  bassHit(64, 28, 3, 3); bassHit(67, 31, 1, 0); bassHit(68, 28, 1, 1); bassHit(69, 35, 1, 0); bassHit(70, 40, 1, 2);
+  bassHit(72, 38, 1, 0); bassHit(73, 35, 1, 0); bassHit(74, 33, 1, 0); bassHit(76, 31, 2, 0); bassHit(78, 28, 1, 1); bassHit(79, 27, 1, 0);
+  bassHit(80, 28, 4, 3); bassHit(84, 33, 1, 0); bassHit(85, 35, 1, 0); bassHit(86, 38, 1, 2); bassHit(88, 40, 1, 2);
+  bassHit(90, 35, 1, 0); bassHit(91, 33, 1, 0); bassHit(92, 31, 1, 0); bassHit(93, 28, 1, 1); bassHit(94, 31, 1, 0); bassHit(95, 27, 1, 0);
+  bassHit(96, 28, 5, 3); bassHit(101, 28, 1, 1); bassHit(102, 31, 1, 0); bassHit(103, 33, 1, 0); bassHit(104, 35, 1, 0);
+  bassHit(105, 38, 1, 0); bassHit(106, 40, 1, 2); bassHit(108, 38, 1, 0); bassHit(109, 35, 1, 0); bassHit(110, 33, 1, 0); bassHit(111, 31, 1, 0);
+  bassHit(112, 28, 3, 3); bassHit(115, 40, 1, 2); bassHit(116, 38, 1, 0); bassHit(117, 35, 1, 0); bassHit(118, 33, 1, 0); bassHit(119, 31, 1, 0);
+  bassHit(120, 33, 1, 0); bassHit(121, 35, 1, 0); bassHit(122, 36, 1, 0); bassHit(123, 37, 1, 0); bassHit(124, 38, 1, 0); bassHit(125, 39, 1, 0); bassHit(126, 40, 1, 2); bassHit(127, 27, 1, 0);
+
+  put(KICK, 0, [0], 2); put(KICK, 0, [3, 6, 10, 13, 15], 1);
+  put(KICK, 1, [0], 2); put(KICK, 1, [5, 8, 11, 14], 1);
+  put(KICK, 2, [0], 2); put(KICK, 2, [3, 6, 10, 15], 1);
+  put(KICK, 3, [0], 2); put(KICK, 3, [6, 8, 10, 12, 13, 14, 15], 1);
+  put(KICK, 4, [0], 2); put(KICK, 4, [4, 7, 10, 13], 1);
+  put(KICK, 5, [0], 2); put(KICK, 5, [2, 6, 8, 13, 15], 1);
+  put(KICK, 6, [0], 2); put(KICK, 6, [3, 6, 9, 12, 15], 1);
+  put(KICK, 7, [0], 2); put(KICK, 7, [5, 7, 10, 11, 13, 14, 15], 1);
+
+  for (let bar = 0; bar < 8; bar++) {
+    put(SNARE, bar, [4, 12], 2);
+    put(SNARE, bar, [2, 7, 10, 15], 1);
+    put(HAT, bar, [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 15], 1);
+    put(HAT, bar, [7, 14], 2);
+    put(SHAKER, bar, [1, 3, 5, 7, 9, 11, 13, 15], 1);
+  }
+  put(SNARE, 3, [8, 9, 11, 13, 14], 1); put(SNARE, 3, [12, 15], 2);
+  put(SNARE, 7, [8, 10, 11, 13, 14], 1); put(SNARE, 7, [12, 15], 2);
+  put(HAT, 3, [12, 13, 15], 1); put(HAT, 3, [14], 2);
+  put(HAT, 7, [11, 13], 1); put(HAT, 7, [14, 15], 2);
+  put(COWBELL, 1, [6, 14], 1); put(COWBELL, 2, [10], 1);
+  put(COWBELL, 3, [4, 12, 14], 1); put(COWBELL, 5, [6, 11], 1);
+  put(COWBELL, 6, [14], 1); put(COWBELL, 7, [4, 8, 12, 15], 1);
+  put(CONGA, 3, [10, 13, 15], 1); put(CONGA, 3, [12], 2);
+  put(CONGA, 7, [9, 11, 13, 14], 1); put(CONGA, 7, [12, 15], 2);
+  put(CONGA, 4, [11], 1); put(CONGA, 6, [7], 1);
+
+  const chick = [1, 3, 5, 7, 9, 11, 13, 15];
+  for (let bar = 0; bar < 8; bar++) {
+    for (let i = 0; i < chick.length; i++) clavHit(bar * 16 + chick[i], (bar + i) % 3 === 0 ? EM9 : E79);
+  }
+  clavHit(2, E79); clavHit(18, EM9); clavHit(34, E79); clavHit(50, E79);
+  clavHit(66, EM9); clavHit(82, E79); clavHit(98, E79); clavHit(114, EM9);
+
+  hornHit(0, HORNS); hornHit(10, HORNS2);
+  hornHit(16, HORNS); hornHit(30, HORNS2);
+  hornHit(32, HORNS); hornHit(42, HORNS2);
+  hornHit(48, HORNS); hornHit(62, HORNS2);
+  hornHit(64, HORNS); hornHit(74, HORNS2);
+  hornHit(80, HORNS); hornHit(94, HORNS2);
+  hornHit(96, HORNS); hornHit(106, HORNS2);
+  hornHit(112, HORNS); hornHit(120, HORNS2); hornHit(126, HORNS);
+})();
 
 function midiHz(n) { return 440 * Math.pow(2, (n - 69) / 12); }
+function stepDur() { return 60 / BPM / 4; }
 function ensureAudio() {
   if (ac) return ac;
   const AC = window.AudioContext || window.webkitAudioContext;
   ac = new AC();
+  limiter = ac.createDynamicsCompressor();
+  limiter.threshold.value = -5;
+  limiter.knee.value = 3;
+  limiter.ratio.value = 14;
+  limiter.attack.value = 0.002;
+  limiter.release.value = 0.1;
+  limiter.connect(ac.destination);
   master = ac.createDynamicsCompressor();
-  master.threshold.value = -18;
-  master.knee.value = 16;
-  master.ratio.value = 4;
-  master.attack.value = 0.004;
-  master.release.value = 0.18;
-  master.connect(ac.destination);
+  master.threshold.value = -16;
+  master.knee.value = 12;
+  master.ratio.value = 3.6;
+  master.attack.value = 0.005;
+  master.release.value = 0.16;
+  master.connect(limiter);
+  musicShelf = ac.createBiquadFilter();
+  musicShelf.type = 'lowshelf';
+  musicShelf.frequency.value = 92;
+  musicShelf.gain.value = 5.4;
+  musicComp = ac.createDynamicsCompressor();
+  musicComp.threshold.value = -20;
+  musicComp.knee.value = 10;
+  musicComp.ratio.value = 4.2;
+  musicComp.attack.value = 0.006;
+  musicComp.release.value = 0.14;
   musicGain = ac.createGain();
   musicGain.gain.value = 0.0001;
-  musicGain.connect(master);
+  musicGain.connect(musicShelf);
+  musicShelf.connect(musicComp);
+  musicComp.connect(master);
   sfxGain = ac.createGain();
-  sfxGain.gain.value = 0.92;
+  sfxGain.gain.value = 0.96;
   sfxGain.connect(master);
   return ac;
 }
@@ -1193,80 +1279,154 @@ function envGain(t, a, d, peak) {
   g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
   return g;
 }
-function noiseBurst(t, dur, hp, peak) {
+function noiseBurst(t, dur, hp, peak, dest) {
   const n = Math.max(1, ac.sampleRate * dur | 0);
   const b = ac.createBuffer(1, n, ac.sampleRate), o = b.getChannelData(0);
   for (let i = 0; i < n; i++) o[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.1);
   const s = ac.createBufferSource(); s.buffer = b;
   const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp;
   const g = envGain(t, 0.002, dur, peak);
-  s.connect(f).connect(g).connect(musicGain);
+  s.connect(f).connect(g).connect(dest || musicGain);
   s.start(t);
 }
-function playKick(t) {
-  const o = ac.createOscillator(), g = envGain(t, 0.004, 0.16, 0.72);
-  o.frequency.setValueAtTime(148, t);
-  o.frequency.exponentialRampToValueAtTime(44, t + 0.11);
+function playKick(t, heavy) {
+  const peak = heavy ? 0.98 : 0.56;
+  const o = ac.createOscillator(), g = envGain(t, 0.003, heavy ? 0.22 : 0.15, peak);
+  o.frequency.setValueAtTime(heavy ? 168 : 142, t);
+  o.frequency.exponentialRampToValueAtTime(heavy ? 38 : 46, t + (heavy ? 0.13 : 0.1));
   o.connect(g).connect(musicGain);
-  o.start(t); o.stop(t + 0.18);
+  o.start(t); o.stop(t + (heavy ? 0.24 : 0.17));
+  const sub = ac.createOscillator(), sg = envGain(t, 0.004, heavy ? 0.2 : 0.12, heavy ? 0.62 : 0.28);
+  sub.type = 'sine';
+  sub.frequency.setValueAtTime(heavy ? 72 : 64, t);
+  sub.frequency.exponentialRampToValueAtTime(36, t + 0.12);
+  sub.connect(sg).connect(musicGain);
+  sub.start(t); sub.stop(t + 0.22);
+  noiseBurst(t, heavy ? 0.028 : 0.018, 1800, heavy ? 0.22 : 0.1);
 }
-function playSnare(t) {
-  noiseBurst(t, 0.11, 1400, 0.34);
-  const o = ac.createOscillator(), g = envGain(t, 0.002, 0.07, 0.14);
-  o.type = 'triangle'; o.frequency.setValueAtTime(186, t);
+function playSnare(t, kind) {
+  const ghost = kind === 1;
+  noiseBurst(t, ghost ? 0.045 : 0.12, ghost ? 2200 : 1500, ghost ? 0.07 : 0.38);
+  if (ghost) return;
+  const o = ac.createOscillator(), g = envGain(t, 0.002, 0.08, 0.16);
+  o.type = 'triangle'; o.frequency.setValueAtTime(192, t);
+  o.frequency.exponentialRampToValueAtTime(148, t + 0.07);
   o.connect(g).connect(musicGain);
-  o.start(t); o.stop(t + 0.09);
+  o.start(t); o.stop(t + 0.1);
+  noiseBurst(t, 0.05, 3800, 0.16);
 }
-function playHat(t, open) {
-  noiseBurst(t, open ? 0.1 : 0.035, 7200, open ? 0.12 : 0.07);
+function playHat(t, open, vel) {
+  noiseBurst(t, open ? 0.13 : 0.032, open ? 6400 : 7600, (open ? 0.13 : 0.065) * vel);
 }
-function playBass(t, note, dur) {
-  const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = envGain(t, 0.01, dur, 0.34);
-  o.type = 'sawtooth'; o.frequency.value = midiHz(note);
-  f.type = 'lowpass';
-  f.frequency.setValueAtTime(480, t);
-  f.frequency.exponentialRampToValueAtTime(170, t + dur);
-  o.connect(f).connect(g).connect(musicGain);
-  o.start(t); o.stop(t + dur + 0.02);
+function playShaker(t) {
+  noiseBurst(t, 0.04, 5200, 0.035);
+}
+function playCowbell(t) {
+  const f = ac.createBiquadFilter(), g = envGain(t, 0.002, 0.16, 0.09);
+  f.type = 'bandpass'; f.frequency.value = 840; f.Q.value = 2.4;
+  f.connect(g).connect(musicGain);
+  [587, 845].forEach(freq => {
+    const o = ac.createOscillator();
+    o.type = 'square'; o.frequency.value = freq;
+    o.connect(f); o.start(t); o.stop(t + 0.18);
+  });
+}
+function playConga(t, high) {
+  const o = ac.createOscillator(), g = envGain(t, 0.003, high ? 0.11 : 0.15, high ? 0.16 : 0.2);
+  o.type = 'sine';
+  o.frequency.setValueAtTime(high ? 220 : 164, t);
+  o.frequency.exponentialRampToValueAtTime(high ? 150 : 112, t + 0.12);
+  o.connect(g).connect(musicGain);
+  o.start(t); o.stop(t + 0.17);
+  noiseBurst(t, 0.03, 900, 0.05);
+}
+function playBass(t, hit) {
+  const dead = hit.k === 1, slap = hit.k === 2, one = hit.k === 3;
+  const hz = midiHz(hit.n);
+  const dur = dead ? 0.042 : Math.max(0.07, hit.d * stepDur() * (one ? 0.96 : 0.88));
+  const sub = ac.createOscillator(), subG = envGain(t, one ? 0.006 : 0.01, dur, dead ? 0.1 : one ? 0.58 : slap ? 0.26 : 0.36);
+  sub.type = 'sine';
+  sub.frequency.value = hz;
+  sub.connect(subG).connect(musicGain);
+  sub.start(t); sub.stop(t + dur + 0.03);
+  const tri = ac.createOscillator(), triG = envGain(t, 0.008, dur, dead ? 0.06 : one ? 0.28 : 0.18);
+  tri.type = 'triangle';
+  tri.frequency.value = hz;
+  tri.connect(triG).connect(musicGain);
+  tri.start(t); tri.stop(t + dur + 0.03);
+  const saw = ac.createOscillator(), sq = ac.createOscillator();
+  saw.type = 'sawtooth'; sq.type = slap ? 'square' : 'sawtooth';
+  saw.frequency.value = hz;
+  sq.frequency.value = hz * (slap ? 2 : 1.003);
+  const filt = ac.createBiquadFilter();
+  filt.type = 'lowpass';
+  filt.Q.value = slap ? 13.5 : one ? 10.5 : 8.2;
+  const open = slap ? 2400 : one ? 1550 : dead ? 280 : 980;
+  const closed = dead ? 130 : one ? 190 : 165;
+  filt.frequency.setValueAtTime(closed, t);
+  filt.frequency.exponentialRampToValueAtTime(open, t + (slap ? 0.012 : 0.02));
+  filt.frequency.exponentialRampToValueAtTime(closed, t + Math.max(0.05, dur * 0.92));
+  const fg = envGain(t, 0.005, dur, dead ? 0.09 : one ? 0.5 : slap ? 0.42 : 0.32);
+  saw.connect(filt); sq.connect(filt);
+  filt.connect(fg).connect(musicGain);
+  saw.start(t); sq.start(t);
+  saw.stop(t + dur + 0.03); sq.stop(t + dur + 0.03);
+  if (slap) noiseBurst(t, 0.018, 2400, 0.12);
 }
 function playClav(t, notes) {
-  const f = ac.createBiquadFilter(), g = envGain(t, 0.004, 0.15, 0.13);
-  f.type = 'bandpass'; f.Q.value = 5.5;
-  f.frequency.setValueAtTime(420, t);
-  f.frequency.exponentialRampToValueAtTime(1750, t + 0.07);
-  f.frequency.exponentialRampToValueAtTime(520, t + 0.17);
+  const f = ac.createBiquadFilter(), g = envGain(t, 0.003, 0.11, 0.1);
+  f.type = 'bandpass'; f.Q.value = 6.4;
+  f.frequency.setValueAtTime(380, t);
+  f.frequency.exponentialRampToValueAtTime(2100, t + 0.045);
+  f.frequency.exponentialRampToValueAtTime(460, t + 0.12);
   f.connect(g).connect(musicGain);
   for (const n of notes) {
     const o = ac.createOscillator();
     o.type = 'square'; o.frequency.value = midiHz(n);
-    o.connect(f); o.start(t); o.stop(t + 0.19);
+    o.connect(f); o.start(t); o.stop(t + 0.14);
   }
 }
-function playBrass(t, notes) {
-  const f = ac.createBiquadFilter(), g = envGain(t, 0.03, 0.26, 0.11);
-  f.type = 'lowpass'; f.frequency.value = 1350;
+function playBrass(t, notes, one) {
+  const f = ac.createBiquadFilter(), g = envGain(t, one ? 0.012 : 0.02, one ? 0.22 : 0.18, one ? 0.16 : 0.11);
+  f.type = 'lowpass';
+  f.frequency.setValueAtTime(one ? 2100 : 1600, t);
+  f.frequency.exponentialRampToValueAtTime(900, t + 0.2);
+  f.Q.value = 1.4;
   f.connect(g).connect(musicGain);
   for (const n of notes) {
     const o = ac.createOscillator();
-    o.type = 'sawtooth'; o.frequency.value = midiHz(n);
-    o.connect(f); o.start(t); o.stop(t + 0.32);
+    o.type = 'sawtooth';
+    o.frequency.value = midiHz(n);
+    o.detune.value = (n % 2 ? 7 : -6);
+    o.connect(f); o.start(t); o.stop(t + 0.26);
+    const o2 = ac.createOscillator();
+    o2.type = 'square';
+    o2.frequency.value = midiHz(n);
+    o2.detune.value = (n % 2 ? -9 : 5);
+    const og = ac.createGain(); og.gain.value = 0.28;
+    o2.connect(og).connect(f); o2.start(t); o2.stop(t + 0.24);
   }
 }
 function playStep(step, t) {
   const s = step % 16;
-  if (KICK.indexOf(step) >= 0) playKick(t);
-  if (SNARE.indexOf(step) >= 0) playSnare(t);
-  playHat(t, s === 14);
-  if (BASS[step]) playBass(t, BASS[step], 0.13);
-  if (CLAV[step]) playClav(t, CLAV[step]);
-  if (BRASS[step]) playBrass(t, BRASS[step]);
+  const one = s === 0;
+  if (KICK[step]) playKick(t, KICK[step] === 2 || one);
+  if (SNARE[step]) playSnare(t, SNARE[step]);
+  if (HAT[step]) playHat(t, HAT[step] === 2, (s % 4 === 0 ? 1.15 : s % 2 ? 0.72 : 0.92));
+  if (SHAKER[step]) playShaker(t);
+  if (BASS[step]) playBass(t, BASS[step]);
+  if (CLAV[step] && !one) playClav(t, CLAV[step]);
+  if (BRASS[step]) playBrass(t, BRASS[step], one);
+  if (COWBELL[step]) playCowbell(t);
+  if (CONGA[step]) playConga(t, CONGA[step] === 2);
 }
 function scheduleMusic() {
   if (!ac || !musicOn || paused || state !== 'play') return;
-  const stepDur = 60 / BPM / 4;
-  while (nextNoteTime < ac.currentTime + 0.14) {
-    playStep(musicStep, nextNoteTime);
-    nextNoteTime += stepDur;
+  const dur = stepDur();
+  while (nextNoteTime < ac.currentTime + 0.18) {
+    const swing = (musicStep % 2 === 1) ? dur * SWING : 0;
+    playStep(musicStep, nextNoteTime + swing);
+    nextNoteTime += dur;
     musicStep = (musicStep + 1) % STEPS;
   }
 }
@@ -1284,7 +1444,7 @@ function syncMusic() {
     const t = ac.currentTime;
     const audible = musicOn && audioUnlocked && !paused && state === 'play';
     musicGain.gain.cancelScheduledValues(t);
-    musicGain.gain.setTargetAtTime(audible ? 0.24 : 0.0001, t, 0.04);
+    musicGain.gain.setTargetAtTime(audible ? 0.21 : 0.0001, t, 0.04);
     if (audible) startMusicClock();
     else stopMusicClock();
   }
@@ -2891,7 +3051,8 @@ window.GW = {
       mapW: MAPW, mapH: MAPH,
       stamina, sprinting, sprintHeld, sprintLatched,
       props: PROPS.length,
-      canvas: { w: W, h: H }
+      canvas: { w: W, h: H },
+      musicOn, musicPlaying: !!musicClock, audioState: ac ? ac.state : 'none', bpm: BPM
     };
   },
   start, fire, reload, collectPrize, startLevel2, startLevel3, startLevel4, startLevel5, startLevel6, startLevel7, startLevel8, clearEnemies,
